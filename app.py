@@ -716,8 +716,8 @@ if menu == "Beranda":
                 <div style='font-weight:700; font-size:0.81rem; margin-bottom:3px; color:#93C5FD;'>
                     🎫 Sudah membeli Pro?
                 </div>
-                Masuk dengan akun email terverifikasi. Jika belum memiliki akun,
-                daftar dengan <b>email yang sama dengan pembelian</b> untuk memulihkan akses PRO.
+                Masuk dengan <b>email pembelian</b> dan password akun yang sudah dikonfirmasi.
+                Jika belum memiliki akun, pilih Daftar gratis.
             </div>
             """, unsafe_allow_html=True)
 
@@ -802,7 +802,7 @@ if menu == "Beranda":
                 <div style='font-weight:700; font-size:0.81rem; margin-bottom:3px; color:#93C5FD;'>
                     🎫 Sudah membeli Pro?
                 </div>
-                Daftar dengan <b>email yang sama dengan pembelian</b>, lalu konfirmasi email dan Masuk.
+                Daftar dengan <b>email yang sama</b> dengan pembelian, lalu konfirmasi email dan masuk.
             </div>
             """, unsafe_allow_html=True)
 
@@ -917,16 +917,26 @@ if menu == "Beranda":
                                 st.error(_msg)
 
         elif tab == "pro":
-            st.info("Akses PRO terhubung ke akun email terverifikasi. "
-                    "Masuk atau daftar menggunakan email yang sama dengan pembelian.")
-            st.markdown("[Beli atau perpanjang PRO](https://lynk.id/ruangstatistika)")
-            st.markdown("[Hubungi bantuan akses](https://wa.me/6287887533149)")
-            if st.button("Masuk dengan akun", key="go_masuk_from_pro", use_container_width=True):
+            st.markdown("""
+            <div style='background:rgba(37,99,235,.12);border:1px solid rgba(59,130,246,.28);
+                        border-radius:10px;padding:12px 15px;margin-bottom:14px;
+                        font-size:0.81rem;color:#DBEAFE;line-height:1.65;'>
+                Akses PRO mengikuti akun yang sudah dikonfirmasi.
+                Masuk atau daftar menggunakan email pembelian yang sama.
+                Jika lupa password, gunakan menu Lupa password.
+            </div>
+            """, unsafe_allow_html=True)
+            st.markdown("[Hubungi bantuan akses PRO](https://wa.me/6287887533149)")
+            st.markdown(
+                '<div class="signin-footer">Dapatkan key di '
+                '<a href="https://lynk.id/ruangstatistika" target="_blank">lynk.id/ruangstatistika</a>'
+                '</div>',
+                unsafe_allow_html=True)
+            st.markdown('<div class="signin-link-btn" style="margin-top:6px;">', unsafe_allow_html=True)
+            if st.button("← Kembali ke Masuk", key="go_masuk_from_pro", use_container_width=True):
                 st.session_state.modal_tab = "masuk"
                 st.rerun()
-            if st.button("Daftar / konfirmasi email", key="go_daftar_from_pro", use_container_width=True):
-                st.session_state.modal_tab = "daftar"
-                st.rerun()
+            st.markdown('</div>', unsafe_allow_html=True)
 
         elif tab == "gratis":
             st.markdown("""
