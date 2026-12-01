@@ -716,8 +716,8 @@ if menu == "Beranda":
                 <div style='font-weight:700; font-size:0.81rem; margin-bottom:3px; color:#93C5FD;'>
                     🎫 Sudah membeli Pro?
                 </div>
-                Masuk dengan <b>email</b> dan <b>password</b> yang dikirim ke emailmu
-                setelah pembelian. Tidak perlu daftar ulang.
+                Masuk dengan akun email terverifikasi. Jika belum memiliki akun,
+                daftar dengan <b>email yang sama dengan pembelian</b> untuk memulihkan akses PRO.
             </div>
             """, unsafe_allow_html=True)
 
@@ -802,8 +802,7 @@ if menu == "Beranda":
                 <div style='font-weight:700; font-size:0.81rem; margin-bottom:3px; color:#93C5FD;'>
                     🎫 Sudah membeli Pro?
                 </div>
-                Coba tab <b>Masuk</b> dengan email &amp; password yang dikirim setelah
-                pembelian. Jika belum berhasil, daftar dengan <b>email yang sama</b>.
+                Daftar dengan <b>email yang sama dengan pembelian</b>, lalu konfirmasi email dan Masuk.
             </div>
             """, unsafe_allow_html=True)
 
@@ -918,65 +917,16 @@ if menu == "Beranda":
                                 st.error(_msg)
 
         elif tab == "pro":
-            with st.form("form_pro", clear_on_submit=False):
-                _key_inp  = st.text_input("License Key", placeholder="XXXX-XXXX-XXXX",
-                                          type="password")
-                _pro_name = st.text_input("Nama Anda (untuk laporan)",
-                                          placeholder="Nama peneliti…")
-                if st.form_submit_button("Aktifkan Pro →", use_container_width=True,
-                                         type="primary"):
-                    from utils.supabase_auth import validate_license_supabase
-                    from utils.auth import validate_license as _validate_registry
-                    _k = _key_inp.strip().upper()
-                    if not _k:
-                        st.error("Masukkan license key terlebih dahulu.")
-                    else:
-                        # Cek Supabase dulu (key dinamis dari Lynk.id)
-                        _info = validate_license_supabase(_k)
-                        # Fallback ke LICENSE_REGISTRY (key hardcoded lama)
-                        if _info.get("status") != "pro":
-                            _info_reg = _validate_registry(_k)
-                            if _info_reg.get("status") == "pro":
-                                _info = {
-                                    "status": "pro",
-                                    "label":  _info_reg.get("label", "Pro"),
-                                    "expires": str(_info_reg["expires"]) if _info_reg.get("expires") else None,
-                                    "name":   "",
-                                    "email":  "",
-                                    "tier":   "starter",
-                                }
-
-                        if _info.get("status") == "pro":
-                            _dname = _pro_name.strip() or _info.get("name", "") or "Pengguna Pro"
-                            st.session_state["_modal_license_key"] = _k
-                            st.session_state["user_logged_in"] = True
-                            st.session_state["user_name"]      = _dname
-                            st.session_state["_user_data"] = {
-                                "username":    _info.get("email", "pro_key_user"),
-                                "name":        _dname,
-                                "email":       _info.get("email", ""),
-                                "role":        "pro",
-                                "tier":        _info.get("tier", "starter"),
-                                "license_key": _k,
-                                "expires_at":  _info.get("expires"),
-                                "active":      True,
-                            }
-                            st.query_params.clear()
-                            st.rerun()
-                        elif _info.get("status") == "expired":
-                            st.error("⏰ License key sudah expired. Perpanjang di lynk.id/ruangstatistika")
-                        else:
-                            st.error("❌ License key tidak valid. Pastikan key diketik dengan benar.")
-            st.markdown(
-                '<div class="signin-footer">Dapatkan key di '
-                '<a href="https://lynk.id/ruangstatistika" target="_blank">lynk.id/ruangstatistika</a>'
-                '</div>',
-                unsafe_allow_html=True)
-            st.markdown('<div class="signin-link-btn" style="margin-top:6px;">', unsafe_allow_html=True)
-            if st.button("← Kembali ke Masuk", key="go_masuk_from_pro", use_container_width=True):
+            st.info("Akses PRO terhubung ke akun email terverifikasi. "
+                    "Masuk atau daftar menggunakan email yang sama dengan pembelian.")
+            st.markdown("[Beli atau perpanjang PRO](https://lynk.id/ruangstatistika)")
+            st.markdown("[Hubungi bantuan akses](https://wa.me/6287887533149)")
+            if st.button("Masuk dengan akun", key="go_masuk_from_pro", use_container_width=True):
                 st.session_state.modal_tab = "masuk"
                 st.rerun()
-            st.markdown('</div>', unsafe_allow_html=True)
+            if st.button("Daftar / konfirmasi email", key="go_daftar_from_pro", use_container_width=True):
+                st.session_state.modal_tab = "daftar"
+                st.rerun()
 
         elif tab == "gratis":
             st.markdown("""
