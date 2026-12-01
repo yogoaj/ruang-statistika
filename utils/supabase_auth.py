@@ -1,7 +1,7 @@
 """
 utils/supabase_auth.py — Ruang Statistika v4.9
 Sistem autentikasi via Supabase:
-  - Sign In (email + password) → cek Supabase Auth dulu, fallback ke pro_licenses
+  - Sign In (email + password) → Supabase Auth dan status langganan terverifikasi
   - Sign In Google (OAuth) → redirect ke Google, tangkap callback
   - Sign Up (registrasi mandiri)
   - Forgot Password (kirim email reset)
@@ -28,31 +28,20 @@ import streamlit as st
 # INISIALISASI SUPABASE CLIENT
 # ══════════════════════════════════════════════════════════════════════════════
 
-@st.cache_resource
 def _get_supabase_client():
-    """
-    Buat Supabase client sekali, di-cache supaya tidak reconnect tiap rerun.
-
-    Di Streamlit Cloud, isi Secrets seperti ini:
-        [supabase]
-        url = "https://xxxxxx.supabase.co"
-        anon_key = "eyJhbGci..."
-    """
+    """Keep mutable Supabase Auth client in this browser's Streamlit session."""
+    client = st.session_state.get("_rs_sb_client")
+    if client is not None:
+        return client
     try:
         from supabase import create_client
-        url      = st.secrets["supabase"]["url"]
-        anon_key = st.secrets["supabase"]["anon_key"]
-        return create_client(url, anon_key)
-    except KeyError:
-        st.error(
-            "⚠️ Konfigurasi Supabase belum diatur. "
-            "Tambahkan [supabase] url dan anon_key ke Streamlit Secrets."
-        )
+        settings = st.secrets["supabase"]
+        client = create_client(settings["url"], settings["anon_key"])
+        st.session_state["_rs_sb_client"] = client
+        return client
+    except Exception:
+        st.error("Layanan akun belum tersedia. Hubungi bantuan Ruang Statistika.")
         return None
-    except Exception as e:
-        st.error(f"⚠️ Gagal koneksi ke Supabase: {e}")
-        return None
-
 
 def get_supabase():
     """Shortcut ambil client. Return None jika belum dikonfigurasi."""
@@ -63,116 +52,106 @@ def get_supabase():
 # SESSION MANAGEMENT
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _clear_authenticated_session():
+    for key in ("user_logged_in", "user_name", "username", "_user_data",
+                "_supabase_uid", "_supabase_email", "_supabase_access_token",
+                "_supabase_refresh_token", "_auth_provider", "_rs_sb_client",
+                "_modal_license_key", "sidebar_license_key"):
+        st.session_state.pop(key, None)
+
+
+def _subscription(sb):
+    """Read only the current verified account's entitlement via Supabase RPC."""
+    from datetime import datetime, timezone
+
+    response = sb.rpc("rs_my_subscription", {}).execute()
+    value = getattr(response, "data", None)
+    if not isinstance(value, dict) or value.get("verified") is not True:
+        raise ValueError("Session not verified")
+    active, tier, expiry = value.get("active"), value.get("tier"), value.get("expires_at")
+    if type(active) is not bool:
+        raise ValueError("Invalid subscription")
+    if active:
+        if tier not in ("starter", "premium", "professional"):
+            raise ValueError("Invalid tier")
+        if expiry is not None:
+            if not isinstance(expiry, str):
+                raise ValueError("Invalid expiration")
+            expires_at = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+            if expires_at.tzinfo is None:
+                raise ValueError("Invalid expiration timezone")
+            if expires_at <= datetime.now(timezone.utc):
+                return False, "free", None
+        return True, tier, expiry
+    if tier != "free" or expiry is not None:
+        raise ValueError("Invalid free subscription")
+    return False, "free", None
+
+
 def save_supabase_session(user_obj, session_obj=None) -> None:
-    """
-    Simpan data user Supabase ke st.session_state setelah login berhasil.
-    Kompatibel dengan format ctx["user_name"] yang sudah ada di app.py.
-
-    PERBAIKAN: Setelah login Supabase Auth berhasil, cek tabel pro_licenses
-    untuk mendapatkan role, tier, dan expires_at yang benar.
-    Sebelumnya role selalu di-hardcode 'free' sehingga user Pro yang login
-    via Supabase Auth (Google OAuth / email konfirmasi) tidak dikenali sebagai Pro.
-    """
-    meta      = getattr(user_obj, "user_metadata", {}) or {}
-    full_name = (
-        meta.get("full_name")
-        or meta.get("name")
-        or user_obj.email.split("@")[0]
-    )
-    email   = getattr(user_obj, "email", "")
-    user_id = str(getattr(user_obj, "id", ""))
-
-    # Default: free
-    role        = "free"
-    tier        = "starter"
-    license_key = ""
-    expires_at  = None
-
-    # Cek pro_licenses untuk status Pro
+    """Authorize only a verified Auth session, not a legacy password or license key."""
     try:
         sb = get_supabase()
-        if sb:
-            from datetime import datetime, timezone
-            resp = (
-                sb.table("pro_licenses")
-                .select("license_key, expires_at, is_active, tier")
-                .eq("email", email.strip().lower())
-                .execute()
-            )
-            row = resp.data[0] if resp and resp.data else None
-            if row and row.get("is_active", True):
-                expires_str = row.get("expires_at")
-                _expired = False
-                if expires_str:
-                    try:
-                        exp_dt = datetime.fromisoformat(expires_str.replace("Z", "+00:00"))
-                        if datetime.now(timezone.utc) > exp_dt:
-                            _expired = True
-                    except Exception:
-                        pass
-                if not _expired:
-                    role        = "pro"
-                    tier        = row.get("tier") or "starter"
-                    license_key = row.get("license_key", "")
-                    expires_at  = expires_str
+        if sb is None or session_obj is None:
+            raise ValueError("Session unavailable")
+        email = getattr(user_obj, "email", None)
+        uid = getattr(user_obj, "id", None)
+        if not email or not uid or not getattr(user_obj, "email_confirmed_at", None):
+            raise ValueError("Account not verified")
+        if getattr(user_obj, "is_anonymous", False):
+            raise ValueError("Anonymous account")
+        # Auth session is set by sign_in / set_session / verify_otp on this private client.
+        active, tier, expiry = _subscription(sb)
+        meta = getattr(user_obj, "user_metadata", {}) or {}
+        full_name = str(meta.get("full_name") or meta.get("name") or email.split("@")[0])
+        st.session_state.update({
+            "user_logged_in": True, "user_name": full_name, "username": email,
+            "_supabase_uid": str(uid), "_supabase_email": email,
+            "_auth_provider": "supabase",
+            "_supabase_access_token": session_obj.access_token,
+            "_supabase_refresh_token": session_obj.refresh_token,
+            "_user_data": {"username": email, "name": full_name, "email": email,
+                           "role": "pro" if active else "free", "tier": tier,
+                           "license_key": "", "expires_at": expiry, "active": True},
+        })
+        st.session_state.pop("_modal_license_key", None)
+        st.session_state.pop("sidebar_license_key", None)
     except Exception:
-        pass  # Gagal cek pro_licenses → tetap free, tidak crash
-
-    st.session_state["user_logged_in"]   = True
-    st.session_state["user_name"]        = full_name
-    st.session_state["username"]         = email
-    st.session_state["_supabase_uid"]    = user_id
-    st.session_state["_supabase_email"]  = email
-    st.session_state["_auth_provider"]   = "supabase"
-    st.session_state["_user_data"] = {
-        "username":    email,
-        "name":        full_name,
-        "email":       email,
-        "role":        role,
-        "tier":        tier,
-        "license_key": license_key,
-        "expires_at":  expires_at,
-        "active":      True,
-    }
-    if license_key:
-        st.session_state["_modal_license_key"] = license_key
-
-    if session_obj:
-        st.session_state["_supabase_access_token"]  = session_obj.access_token
-        st.session_state["_supabase_refresh_token"] = session_obj.refresh_token
+        _clear_authenticated_session()
+        raise
 
 
 def restore_supabase_session() -> bool:
-    """
-    Coba restore session dari access_token yang tersimpan di session_state.
-    Dipanggil di awal app.py sebelum render apapun.
-    Return True jika berhasil restore, False jika token expired/tidak ada.
-    """
+    """Revalidate current authenticated account and subscription on every rerun."""
     if st.session_state.get("user_logged_in"):
-        return True
-
-    access_token  = st.session_state.get("_supabase_access_token")
+        provider = st.session_state.get("_auth_provider")
+        data = st.session_state.get("_user_data", {})
+        if provider != "supabase":
+            if data.get("role") in ("pro", "admin") or provider == "pro_licenses":
+                _clear_authenticated_session()
+                return False
+            return True  # existing free guest path
+    access_token = st.session_state.get("_supabase_access_token")
     refresh_token = st.session_state.get("_supabase_refresh_token")
-
     if not access_token:
+        if st.session_state.get("_auth_provider") == "supabase":
+            _clear_authenticated_session()
         return False
-
-    sb = get_supabase()
-    if not sb:
-        return False
-
     try:
-        resp = sb.auth.set_session(access_token, refresh_token or "")
-        if resp and resp.user:
-            save_supabase_session(resp.user, resp.session)
-            return True
+        sb = get_supabase()
+        if sb is None:
+            raise ValueError("Service unavailable")
+        response = sb.auth.set_session(access_token, refresh_token or "")
+        if not response or not response.user or not response.session:
+            raise ValueError("Session unavailable")
+        previous_uid = st.session_state.get("_supabase_uid")
+        if previous_uid and str(response.user.id) != previous_uid:
+            raise ValueError("Identity changed")
+        save_supabase_session(response.user, response.session)
+        return True
     except Exception:
-        pass
-
-    for k in ["_supabase_access_token", "_supabase_refresh_token"]:
-        st.session_state.pop(k, None)
-    return False
-
+        _clear_authenticated_session()
+        return False
 
 def get_current_user() -> Optional[dict]:
     """Return dict data user yang sedang login, atau None."""
@@ -384,338 +363,57 @@ def supabase_update_password(new_password: str) -> tuple[bool, str]:
 # HELPER INTERNAL — cek keberadaan email di Supabase Auth
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _email_exists_in_supabase_auth(sb, email: str) -> Optional[bool]:
-    """
-    Probe apakah email terdaftar di Supabase Auth tanpa Service Role Key.
-
-    Teknik: coba sign_in dengan password dummy →
-      - "Invalid login credentials" → user ADA (password salah)
-      - "Email not confirmed"       → user ADA (belum konfirmasi)
-      - "User not found" / lainnya  → user TIDAK ADA
-      - Exception lain              → tidak bisa ditentukan (return None)
-    """
-    try:
-        sb.auth.sign_in_with_password({"email": email, "password": "__probe_rs__"})
-        return True
-    except Exception as e:
-        msg = str(e).lower()
-        if "invalid login credentials" in msg:
-            return True
-        if "email not confirmed" in msg:
-            return True
-        if "user not found" in msg or "no user" in msg:
-            return False
-        return None
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# SIGN IN — Fallback via pro_licenses
-# ══════════════════════════════════════════════════════════════════════════════
-
-def _sign_in_via_pro_licenses(sb, email: str, password: str) -> tuple[bool, str]:
-    """
-    Fallback login via tabel pro_licenses.
-
-    HANYA dipanggil jika sudah dipastikan email TIDAK ADA di Supabase Auth.
-    Ini mencegah user bypass password Supabase Auth dengan password lama
-    dari pro_licenses.
-    """
-    from datetime import datetime, timezone
-
-    email_clean = email.strip().lower()
-
-    # Query utama — exact match
-    row = None
-    try:
-        resp = (
-            sb.table("pro_licenses")
-            .select("email, name, password, license_key, expires_at, is_active, tier")
-            .eq("email", email_clean)
-            .execute()
-        )
-        if resp.data:
-            row = resp.data[0]
-    except Exception:
-        pass
-
-    # Fallback — case-insensitive
-    if not row:
-        try:
-            resp2 = (
-                sb.table("pro_licenses")
-                .select("email, name, password, license_key, expires_at, is_active, tier")
-                .ilike("email", email_clean)
-                .execute()
-            )
-            if resp2.data:
-                row = resp2.data[0]
-        except Exception:
-            pass
-
-    if not row:
-        return False, "❌ Email atau password salah."
-
-    # Cek aktif dulu sebelum cek password
-    if not row.get("is_active", True):
-        return False, "❌ Akun kamu sudah dinonaktifkan. Hubungi admin."
-
-    # Bandingkan password — strip() kedua sisi
-    if row.get("password", "").strip() != password.strip():
-        return False, "❌ Email atau password salah."
-
-    expires_str = row.get("expires_at")
-    if expires_str:
-        try:
-            expires_dt = datetime.fromisoformat(expires_str.replace("Z", "+00:00"))
-            if datetime.now(timezone.utc) > expires_dt:
-                return False, (
-                    "⏰ Masa akses Pro kamu sudah habis. "
-                    "Silakan perpanjang di lynk.id/ruangstatistika"
-                )
-        except Exception:
-            pass
-
-    name = row.get("name") or email.split("@")[0]
-    tier = row.get("tier") or "starter"
-
-    st.session_state["user_logged_in"]  = True
-    st.session_state["user_name"]       = name
-    st.session_state["username"]        = email
-    st.session_state["_auth_provider"]  = "pro_licenses"
-    st.session_state["_user_data"] = {
-        "username":    email,
-        "name":        name,
-        "email":       email,
-        "role":        "pro",
-        "tier":        tier,
-        "license_key": row.get("license_key", ""),
-        "active":      True,
-        "expires_at":  expires_str,
-    }
-    st.session_state["_modal_license_key"] = row.get("license_key", "")
-
-    return True, ""
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# SIGN IN — Email + Password
-# ══════════════════════════════════════════════════════════════════════════════
-
 def supabase_sign_in(email: str, password: str) -> tuple[bool, str]:
-    """
-    Login dengan email + password.
-
-    Alur:
-      1. Coba Supabase Auth
-         - Berhasil → selesai
-         - "Email not confirmed" → STOP, suruh konfirmasi
-         - "Invalid login credentials" → STOP, suruh reset password
-           (jangan fallback — user ADA di Supabase Auth, hanya password salah)
-         - Error lain → lanjut ke langkah 2
-      2. Fallback ke pro_licenses (user Pro Lynk.id yang belum sign_up mandiri)
-    """
+    """Supabase Auth only. Legacy credentials are not trustworthy."""
     sb = get_supabase()
     if not sb:
-        return False, "Koneksi ke Supabase gagal."
-
-    email = email.strip().lower()
-
-    # ── Langkah 1: Coba Supabase Auth ────────────────────────────────────────
+        return False, "Layanan akun belum tersedia."
     try:
-        resp = sb.auth.sign_in_with_password({"email": email, "password": password})
-        if resp and resp.user:
-            save_supabase_session(resp.user, resp.session)
-            return True, ""
-    except Exception as e:
-        msg_lower = str(e).lower()
-        if "email not confirmed" in msg_lower or "not confirmed" in msg_lower:
-            return False, (
-                "📧 Email kamu belum dikonfirmasi. "
-                "Cek inbox (atau folder spam) dan klik link konfirmasi, "
-                "lalu coba masuk lagi."
-            )
-        # Error lain → lanjut ke pro_licenses
-
-    # ── Langkah 2: Coba pro_licenses (user Lynk.id belum sign up mandiri) ────
-    ok_pl, msg_pl = _sign_in_via_pro_licenses(sb, email, password)
-    if ok_pl:
+        resp = sb.auth.sign_in_with_password({"email": email.strip().lower(), "password": password})
+        if not resp or not resp.user or not resp.session:
+            raise ValueError("Session unavailable")
+        save_supabase_session(resp.user, resp.session)
         return True, ""
-
-    # ── Kedua jalur gagal — pesan error yang tepat ───────────────────────────
-    _in_pro_licenses = False
-    try:
-        _pl = (
-            sb.table("pro_licenses")
-            .select("email")
-            .ilike("email", email)
-            .execute()
-        )
-        _in_pro_licenses = bool(_pl.data)
-    except Exception:
-        pass
-
-    if _in_pro_licenses:
-        return False, (
-            "❌ Password salah.\n\n"
-            "Gunakan **password yang tertulis di email konfirmasi pembelian** "
-            "dari Lynk.id. Jika lupa, hubungi admin via WhatsApp **087887533149**."
-        )
-
-    return False, (
-        "❌ Email atau password salah. "
-        "Pastikan email yang digunakan sama dengan email pembelian di Lynk.id."
-    )
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# SIGN UP — Registrasi Baru
-# ══════════════════════════════════════════════════════════════════════════════
+    except Exception as exc:
+        _clear_authenticated_session()
+        if "not confirmed" in str(exc).lower():
+            return False, "Konfirmasi email Anda terlebih dahulu."
+        return False, ("Login belum berhasil. Gunakan password akun terverifikasi atau Lupa password. "
+                       "Pembeli lama yang belum memiliki akun dapat mendaftar dengan email pembelian yang sama. "
+                       "Hubungi WhatsApp 087887533149 bila membutuhkan bantuan.")
 
 def supabase_sign_up(email: str, password: str, full_name: str) -> tuple[bool, str]:
-    """
-    Daftar akun baru via Supabase Auth.
-
-    Deteksi konflik: jika email sudah ada di pro_licenses, beri peringatan
-    bahwa password yang berlaku setelah konfirmasi adalah password baru
-    (bukan password dari email Lynk.id).
-    """
+    """Registration uses Auth only; never look up another customer's purchase."""
     sb = get_supabase()
     if not sb:
-        return False, "Koneksi ke Supabase gagal."
-
-    email = email.strip().lower()
-
+        return False, "Layanan akun belum tersedia."
     if len(password) < 6:
-        return False, "❌ Password minimal 6 karakter."
-
-    _in_pro_licenses = False
+        return False, "Password minimal 6 karakter."
     try:
-        _pl = (
-            sb.table("pro_licenses")
-            .select("email")
-            .eq("email", email)
-            .execute()
-        )
-        _in_pro_licenses = bool(_pl and _pl.data and len(_pl.data) > 0)
+        resp = sb.auth.sign_up({"email": email.strip().lower(), "password": password,
+            "options": {"data": {"full_name": full_name, "name": full_name}}})
+        if not resp or not resp.user:
+            return False, "Pendaftaran belum berhasil. Silakan coba kembali."
+        # The app requires verified identity at login. Do not reuse a signup session.
+        st.session_state.pop("_rs_sb_client", None)
+        return True, "Jika pendaftaran dapat diproses, konfirmasi email lalu Masuk."
     except Exception:
-        pass
+        return False, "Pendaftaran belum berhasil. Coba Masuk atau Lupa password."
 
-    try:
-        resp = sb.auth.sign_up({
-            "email":    email,
-            "password": password,
-            "options": {
-                "data": {
-                    "full_name": full_name,
-                    "name":      full_name,
-                }
-            },
-        })
-
-        if resp and resp.user:
-            identities = getattr(resp.user, "identities", [])
-            if identities is not None and len(identities) == 0:
-                return False, "❌ Email ini sudah terdaftar. Silakan login."
-
-            if _in_pro_licenses:
-                return True, (
-                    "✅ Pendaftaran berhasil! "
-                    "Cek email kamu dan klik link konfirmasi.\n\n"
-                    "⚠️ **Perhatian:** Kamu memiliki akun Pro dari pembelian sebelumnya. "
-                    "Setelah konfirmasi email, gunakan **password yang baru saja kamu buat** "
-                    "saat login — bukan password dari email pembelian Lynk.id."
-                )
-
-            return True, (
-                "✅ Pendaftaran berhasil! "
-                "Cek email kamu dan klik link konfirmasi sebelum login."
-            )
-
-        return False, "Pendaftaran gagal. Coba lagi."
-
-    except Exception as e:
-        msg = str(e)
-        if "already registered" in msg or "already been registered" in msg:
-            return False, "❌ Email ini sudah terdaftar. Silakan login."
-        if "Password should be" in msg:
-            return False, "❌ Password terlalu lemah. Gunakan minimal 6 karakter."
-        return False, f"❌ Pendaftaran gagal: {msg}"
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# FORGOT PASSWORD — Kirim Email Reset
-# ══════════════════════════════════════════════════════════════════════════════
 
 def supabase_forgot_password(email: str, redirect_url: str = "") -> tuple[bool, str]:
-    """
-    Kirim email reset password.
-
-    Deteksi jalur akun:
-      - Email hanya di pro_licenses → reset Supabase tidak berlaku,
-        arahkan ke email Lynk.id atau hubungi admin
-      - Email di Supabase Auth → kirim reset normal
-    """
+    """Use the provider's recovery path without account enumeration."""
     sb = get_supabase()
     if not sb:
-        return False, "Koneksi ke Supabase gagal."
-
-    email = email.strip().lower()
-
-    _in_pro_licenses = False
+        return False, "Layanan akun belum tersedia."
     try:
-        _pl = (
-            sb.table("pro_licenses")
-            .select("email")
-            .eq("email", email)
-            .execute()
-        )
-        _in_pro_licenses = bool(_pl and _pl.data and len(_pl.data) > 0)
+        options = {"redirect_to": redirect_url} if redirect_url else None
+        sb.auth.reset_password_email(email.strip().lower(), options=options)
     except Exception:
+        # Preserve generic response for both registered and unknown emails.
         pass
-
-    _in_supabase_auth = _email_exists_in_supabase_auth(sb, email)
-
-    if _in_pro_licenses and _in_supabase_auth is False:
-        # PERBAIKAN: User Lynk.id yang belum sign up tidak bisa reset via Supabase,
-        # tapi password mereka ada di pro_licenses.
-        # Berikan panduan yang jelas tanpa menyuruh sign up (karena mereka tidak tahu).
-        return False, (
-            "⚠️ Email ini terdaftar dari pembelian di **Lynk.id**, "
-            "tapi belum memiliki akun di aplikasi ini.\n\n"
-            "**Untuk bisa login, kamu perlu membuat akun dulu:**\n"
-            "1. Klik tab **Daftar** di atas\n"
-            "2. Daftar menggunakan **email yang sama** dengan pembelian\n"
-            "3. Buat password baru sesukamu\n"
-            "4. Cek email dan klik link konfirmasi, lalu **Masuk**\n\n"
-            "Status Pro kamu akan otomatis aktif setelah berhasil masuk. ✅\n\n"
-            "Butuh bantuan? Hubungi admin via WhatsApp **087887533149**."
-        )
-
-    try:
-        options = {}
-        if redirect_url:
-            options["redirect_to"] = redirect_url
-
-        sb.auth.reset_password_email(email, options=options if options else None)
-        return True, (
-            "📧 Link reset password telah dikirim ke email kamu. "
-            "Cek inbox (dan folder spam jika tidak ada)."
-        )
-    except Exception as e:
-        msg = str(e)
-        if "User not found" in msg:
-            if _in_pro_licenses:
-                return False, (
-                    "⚠️ Email ini terdaftar sebagai akun Pro dari pembelian Lynk.id. "
-                    "Hubungi admin via WhatsApp 087887533149 untuk bantuan reset password."
-                )
-            return True, "📧 Jika email terdaftar, link reset password akan dikirim."
-        return False, f"❌ Gagal mengirim email: {msg}"
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# SIGN OUT
-# ══════════════════════════════════════════════════════════════════════════════
+    return True, ("Jika email terdaftar, instruksi reset akan dikirim. "
+                  "Pembeli lama yang belum memiliki akun dapat Daftar dengan email pembelian.")
 
 def supabase_sign_out() -> None:
     """Logout user dan bersihkan semua session state."""
@@ -736,7 +434,7 @@ def supabase_sign_out() -> None:
         "_modal_license_key", "sidebar_license_key",
         # token recovery (reset password)
         "_recovery_access_token", "_recovery_refresh_token", "_recovery_token",
-        "_recovery_token_hash",
+        "_recovery_token_hash", "_rs_sb_client",
         # state UI auth
         "modal_tab", "_lupa_email_sent",
         "_auth_msg_error", "_auth_msg_success",
@@ -751,68 +449,6 @@ def supabase_sign_out() -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def validate_license_supabase(key: str) -> dict:
-    """
-    Validasi license key dengan query ke tabel pro_licenses di Supabase.
-    Menggantikan validate_license() dari auth.py yang hanya cek dict hardcoded.
-
-    Return dict:
-        status  : 'pro' | 'expired' | 'free'
-        label   : deskripsi lisensi
-        expires : string expires_at atau None
-        name    : nama pemilik lisensi
-        email   : email pemilik lisensi
-        tier    : tier lisensi
-    """
-    from datetime import datetime, timezone
-
-    key_clean = key.strip().upper()
-    if not key_clean:
-        return {"status": "free", "label": "—", "expires": None, "name": "", "email": "", "tier": "starter"}
-
-    sb = get_supabase()
-    if not sb:
-        return {"status": "free", "label": "Koneksi gagal", "expires": None, "name": "", "email": "", "tier": "starter"}
-
-    row = None
-    try:
-        resp = (
-            sb.table("pro_licenses")
-            .select("email, name, license_key, expires_at, is_active, tier")
-            .eq("license_key", key_clean)
-            .execute()
-        )
-        if resp.data:
-            row = resp.data[0]
-    except Exception:
-        pass
-
-    if not row:
-        return {"status": "free", "label": "Key tidak ditemukan", "expires": None, "name": "", "email": "", "tier": "starter"}
-
-    if not row.get("is_active", True):
-        return {"status": "free", "label": "Akun dinonaktifkan", "expires": None, "name": "", "email": "", "tier": "starter"}
-
-    expires_str = row.get("expires_at")
-    if expires_str:
-        try:
-            exp_dt = datetime.fromisoformat(expires_str.replace("Z", "+00:00"))
-            if datetime.now(timezone.utc) > exp_dt:
-                return {
-                    "status":  "expired",
-                    "label":   f"Expired {exp_dt.strftime('%d %b %Y')}",
-                    "expires": expires_str,
-                    "name":    row.get("name", ""),
-                    "email":   row.get("email", ""),
-                    "tier":    row.get("tier", "starter"),
-                }
-        except Exception:
-            pass
-
-    return {
-        "status":  "pro",
-        "label":   f"Pro · {row.get('name', '')}",
-        "expires": expires_str,
-        "name":    row.get("name", ""),
-        "email":   row.get("email", ""),
-        "tier":    row.get("tier", "starter"),
-    }
+    """Legacy keys cannot authorize an account after the cutover."""
+    return {"status": "free", "label": "Masuk dengan akun email terverifikasi.",
+            "expires": None, "name": "", "email": "", "tier": "free"}
