@@ -28,12 +28,7 @@ _QUOTA_SS_KEY    = "_export_quota_used"   # key di session_state
 
 # ── License Registry ──────────────────────────────────────────────────────────
 # Tetap dipertahankan untuk validasi key manual / backward compat
-LICENSE_REGISTRY: dict[str, dict] = {
-    #"PRO-STAT":       {"expires": None,         "label": "Permanent"},
-    "PRO-STAT-2026":  {"expires": "2026-12-06", "label": "Akademisi Pro 2026"},
-    # Tambah key baru di sini:
-    # "MY-NEW-KEY": {"expires": "2027-03-31", "label": "Custom Key"},
-}
+LICENSE_REGISTRY: dict[str, dict] = {}  # Legacy manual codes retired at cutover.
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -206,87 +201,21 @@ def validate_license(key: str) -> dict:
 
 
 def render_license_sidebar() -> dict:
-    """
-    Render input license key di sidebar + return license_info dict.
-    Tetap dipertahankan untuk backward compat dengan app.py.
-    """
-    # Jika sudah ada license dari login user, gunakan itu
-    auto_key = st.session_state.get("_modal_license_key", "")
+    """Only verified Supabase sessions can grant PRO; legacy key input is retired."""
+    data = st.session_state.get("_user_data", {})
+    info = {"status": "free", "label": "—", "expires": None}
+    if st.session_state.get("_auth_provider") != "supabase" or data.get("role") != "pro":
+        return info
+    expiry = data.get("expires_at")
+    try:
+        exp = datetime.fromisoformat(expiry.replace("Z", "+00:00")) if expiry else None
+        if exp is not None and (exp.tzinfo is None or exp <= datetime.now(timezone.utc)):
+            return info
+    except Exception:
+        return info
+    st.markdown("<span class='badge-valid'>PRO Aktif</span>", unsafe_allow_html=True)
+    return {"status": "pro", "label": "Pro via akun terverifikasi", "expires": exp}
 
-    key_input = st.text_input(
-        "🔑 License Key",
-        value=auto_key,
-        type="password",
-        key="sidebar_license_key",
-        placeholder="PRO-STAT-XXXX",
-        help="Masukkan license key Pro Anda",
-    )
-
-    # Jika user login via pro_licenses / Supabase dengan role pro,
-    # tampilkan Pro Aktif langsung tanpa validasi ke LICENSE_REGISTRY
-    _session_user = st.session_state.get("_user_data", {})
-    _session_is_pro = _session_user.get("role") == "pro"
-
-    if _session_is_pro:
-        # Cek masa berlaku dari session jika ada
-        expires_str = _session_user.get("expires_at")
-        _expired = False
-        exp_txt = ""
-        if expires_str:
-            try:
-                exp_dt = datetime.fromisoformat(expires_str.replace("Z", "+00:00"))
-                if datetime.now(timezone.utc) > exp_dt:
-                    _expired = True
-                else:
-                    exp_txt = f" · exp {exp_dt.strftime('%d %b %Y')}"
-            except Exception:
-                pass
-
-        if _expired:
-            st.markdown(
-                "<span class='badge-invalid'>⚠️ Akses Pro Expired</span>",
-                unsafe_allow_html=True,
-            )
-            info = {"status": "free", "label": "—", "expires": None}
-        else:
-            st.markdown(
-                f"<span class='badge-valid'>✅ Pro Aktif{exp_txt}</span>",
-                unsafe_allow_html=True,
-            )
-            info = {"status": "pro", "label": "Pro via Login", "expires": None}
-
-    elif key_input:
-        info = validate_license(key_input)
-        if info["status"] == "pro":
-            exp_txt = (
-                f" · exp {info['expires'].strftime('%d %b %Y')}"
-                if info["expires"] else ""
-            )
-            st.markdown(
-                f"<span class='badge-valid'>✅ Pro Aktif{exp_txt}</span>",
-                unsafe_allow_html=True,
-            )
-        elif info["status"] == "expired":
-            st.markdown(
-                "<span class='badge-invalid'>⚠️ Key Expired</span>",
-                unsafe_allow_html=True,
-            )
-            info = {"status": "free", "label": "—", "expires": None}
-        else:
-            st.markdown(
-                "<span class='badge-invalid'>❌ Key Tidak Valid</span>",
-                unsafe_allow_html=True,
-            )
-            info = {"status": "free", "label": "—", "expires": None}
-    else:
-        info = {"status": "free", "label": "—", "expires": None}
-
-    return info
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# TIER SYSTEM
-# ══════════════════════════════════════════════════════════════════════════════
 
 TIER_RANK: dict[str, int] = {
     "free":         0,
@@ -308,7 +237,7 @@ def get_user_tier() -> str:
     Return: 'starter' | 'premium' | 'professional' | 'free'
     """
     user_data = st.session_state.get("_user_data", {})
-    if user_data.get("role") != "pro":
+    if st.session_state.get("_auth_provider") != "supabase" or user_data.get("role") != "pro":
         return "free"
     return user_data.get("tier", "starter")
 
@@ -323,7 +252,7 @@ def require_tier(min_tier: str, feature_name: str = "Fitur ini") -> bool:
             st.stop()
     """
     user_data  = st.session_state.get("_user_data", {})
-    user_role  = user_data.get("role", "free")
+    user_role  = user_data.get("role", "free") if st.session_state.get("_auth_provider") == "supabase" else "free"
     user_tier  = user_data.get("tier", "starter") if user_role == "pro" else "free"
 
     # Cek masa berlaku
@@ -334,7 +263,7 @@ def require_tier(min_tier: str, feature_name: str = "Fitur ini") -> bool:
             if datetime.now(timezone.utc) > exp_dt:
                 user_tier = "free"
         except Exception:
-            pass
+            user_tier = "free"
 
     user_rank = TIER_RANK.get(user_tier, 0)
     need_rank = TIER_RANK.get(min_tier, 1)
@@ -379,41 +308,9 @@ def require_tier(min_tier: str, feature_name: str = "Fitur ini") -> bool:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def require_pro(license_info: dict, feature_name: str = "Fitur ini") -> bool:
-    """
-    Guard untuk modul Pro — backward compat wrapper di atas require_tier.
-    Modul yang belum di-tier-kan tetap pakai ini (minimal Starter).
-
-    Cek status Pro dari dua sumber (prioritas urut):
-      1. Session state — user login via pro_licenses (tier apa pun dianggap Pro)
-      2. license_info dict — user input license key manual
-    """
-    # Cek dari session state dulu (semua tier pro lolos di sini)
-    user_data = st.session_state.get("_user_data", {})
-    if user_data.get("role") == "pro":
-        expires_at = user_data.get("expires_at")
-        if expires_at:
-            try:
-                exp_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-                if datetime.now(timezone.utc) <= exp_dt:
-                    return True
-            except Exception:
-                return True
-        else:
-            return True
-
-    # Fallback: cek dari license_info (input manual)
-    if license_info.get("status") == "pro":
-        return True
-
-    # Tidak lolos → tampilkan pesan upgrade (pakai blok UI require_tier Starter)
     return require_tier("starter", feature_name)
 
-
-# ══════════════════════════════════════════════════════════════════════════════
-# QUOTA SYSTEM — v4.8 (session_state based, Cloud-safe)
-# Tidak lagi menulis ke file JSON yang tidak persisten di Streamlit Cloud.
-# Kuota per-session (bukan per-hari persisten), reset saat browser ditutup.
-# ══════════════════════════════════════════════════════════════════════════════
+# Quota management: unchanged.
 
 def check_export_quota(session_id: str = "") -> tuple[bool, int]:
     """
