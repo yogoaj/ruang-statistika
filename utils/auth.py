@@ -201,21 +201,66 @@ def validate_license(key: str) -> dict:
 
 
 def render_license_sidebar() -> dict:
-    """Only verified Supabase sessions can grant PRO; legacy key input is retired."""
-    data = st.session_state.get("_user_data", {})
-    info = {"status": "free", "label": "—", "expires": None}
-    if st.session_state.get("_auth_provider") != "supabase" or data.get("role") != "pro":
-        return info
-    expiry = data.get("expires_at")
-    try:
-        exp = datetime.fromisoformat(expiry.replace("Z", "+00:00")) if expiry else None
-        if exp is not None and (exp.tzinfo is None or exp <= datetime.now(timezone.utc)):
-            return info
-    except Exception:
-        return info
-    st.markdown("<span class='badge-valid'>PRO Aktif</span>", unsafe_allow_html=True)
-    return {"status": "pro", "label": "Pro via akun terverifikasi", "expires": exp}
+    """
+    Render input license key di sidebar + return license_info dict.
+    Tetap dipertahankan untuk backward compat dengan app.py.
+    """
+    # Jika sudah ada license dari login user, gunakan itu
+    auto_key = ""
 
+    key_input = st.text_input(
+        "🔑 License Key",
+        value=auto_key,
+        type="password",
+        key="sidebar_license_key",
+        placeholder="Akses PRO melalui akun",
+        help="Masuk menggunakan email pembelian yang sudah dikonfirmasi.",
+        disabled=True,
+    )
+
+    # Jika user login via pro_licenses / Supabase dengan role pro,
+    # tampilkan Pro Aktif langsung tanpa validasi ke LICENSE_REGISTRY
+    _session_user = st.session_state.get("_user_data", {})
+    _session_is_pro = (st.session_state.get("_auth_provider") == "supabase"
+                       and _session_user.get("role") == "pro")
+
+    if _session_is_pro:
+        # Cek masa berlaku dari session jika ada
+        expires_str = _session_user.get("expires_at")
+        _expired = False
+        exp_txt = ""
+        if expires_str:
+            try:
+                exp_dt = datetime.fromisoformat(expires_str.replace("Z", "+00:00"))
+                if datetime.now(timezone.utc) > exp_dt:
+                    _expired = True
+                else:
+                    exp_txt = f" · exp {exp_dt.strftime('%d %b %Y')}"
+            except Exception:
+                _expired = True
+
+        if _expired:
+            st.markdown(
+                "<span class='badge-invalid'>⚠️ Akses Pro Expired</span>",
+                unsafe_allow_html=True,
+            )
+            info = {"status": "free", "label": "—", "expires": None}
+        else:
+            st.markdown(
+                f"<span class='badge-valid'>✅ Pro Aktif{exp_txt}</span>",
+                unsafe_allow_html=True,
+            )
+            info = {"status": "pro", "label": "Pro via Login", "expires": None}
+
+    else:
+        info = {"status": "free", "label": "—", "expires": None}
+
+    return info
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TIER SYSTEM
+# ══════════════════════════════════════════════════════════════════════════════
 
 TIER_RANK: dict[str, int] = {
     "free":         0,
