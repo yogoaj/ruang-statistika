@@ -141,13 +141,22 @@ def restore_supabase_session() -> bool:
         sb = get_supabase()
         if sb is None:
             raise ValueError("Service unavailable")
-        response = sb.auth.set_session(access_token, refresh_token or "")
-        if not response or not response.user or not response.session:
+        session = sb.auth.get_session()
+        if session is None:
+            response = sb.auth.set_session(access_token, refresh_token or "")
+            session = response.session if response else None
+        if session is None:
             raise ValueError("Session unavailable")
+        user = getattr(session, "user", None)
+        if user is None:
+            response = sb.auth.get_user()
+            user = getattr(response, "user", None)
+        if user is None:
+            raise ValueError("Identity unavailable")
         previous_uid = st.session_state.get("_supabase_uid")
-        if previous_uid and str(response.user.id) != previous_uid:
+        if previous_uid and str(user.id) != previous_uid:
             raise ValueError("Identity changed")
-        save_supabase_session(response.user, response.session)
+        save_supabase_session(user, session)
         return True
     except Exception:
         _clear_authenticated_session()
