@@ -288,6 +288,8 @@ def _save_to_dataset(df: pd.DataFrame, new_name: str, series: pd.Series,
     if new_name in df.columns and not overwrite:
         st.error(f"Kolom '{new_name}' sudah ada. Aktifkan 'Timpa kolom' untuk mengganti.")
         return df
+    from utils.dataset_state import clear_analysis
+    clear_analysis(st.session_state, keep=("compute_log", "_compute_preview"))
     df = df.copy()
     df[new_name] = series.values
     st.session_state["df_clean"] = df

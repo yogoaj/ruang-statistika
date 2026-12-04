@@ -42,22 +42,22 @@ COHEN_R = {"small": 0.1,  "medium": 0.3,  "large": 0.5}
 
 # ─── Helper: Power Calculator per uji ────────────────────────────────────────
 
+def _two_sided_t_power(df: int, nc: float, alpha: float) -> float:
+    # Squaring a noncentral t gives a noncentral F with one numerator df.
+    if nc == 0:
+        return alpha
+    critical = stats.t.isf(alpha / 2, df)
+    return float(stats.ncf.sf(critical ** 2, 1, df, nc ** 2))
+
+
 def power_ttest_one(n: int, d: float, alpha: float) -> float:
     """Power untuk t-test satu sampel."""
-    nc = d * np.sqrt(n)
-    df = n - 1
-    t_crit = stats.t.ppf(1 - alpha / 2, df)
-    power = 1 - stats.nct.cdf(t_crit, df, nc) + stats.nct.cdf(-t_crit, df, nc)
-    return float(np.clip(power, 0, 1))
+    return _two_sided_t_power(n - 1, d * np.sqrt(n), alpha)
 
 
 def power_ttest_two(n: int, d: float, alpha: float) -> float:
-    """Power untuk t-test dua sampel independen (equal n)."""
-    nc = d * np.sqrt(n / 2)
-    df = 2 * n - 2
-    t_crit = stats.t.ppf(1 - alpha / 2, df)
-    power = 1 - stats.nct.cdf(t_crit, df, nc) + stats.nct.cdf(-t_crit, df, nc)
-    return float(np.clip(power, 0, 1))
+    """Power untuk t-test dua sampel independen (n per kelompok)."""
+    return _two_sided_t_power(2 * n - 2, d * np.sqrt(n / 2), alpha)
 
 
 def power_ttest_paired(n: int, d: float, alpha: float) -> float:
@@ -134,20 +134,52 @@ def power_chisquare(n: int, w: float, df: int, alpha: float) -> float:
 
 # ─── Helper: Cari n minimum ──────────────────────────────────────────────────
 
-def find_n(power_fn, target_power: float, alpha: float, max_n: int = 5000, **kwargs) -> int:
-    """Binary search untuk n minimum yang mencapai target power."""
-    lo, hi = 2, max_n
-    for _ in range(30):
-        mid = (lo + hi) // 2
-        p = power_fn(mid, alpha=alpha, **kwargs)
-        if p >= target_power:
-            hi = mid
-        else:
-            lo = mid
-        if hi - lo <= 1:
-            break
-    # Verifikasi hi
-    return hi if power_fn(hi, alpha=alpha, **kwargs) >= target_power else max_n
+class PowerSearchError(ValueError):
+    """Power cannot be evaluated reliably for this design."""
+
+
+def find_n(power_fn, target_power: float, alpha: float, max_n: int = 5000,
+           min_n: int = 2, **kwargs) -> Optional[int]:
+    """Find the first sample size reaching the target for a monotone power curve."""
+    def reached(n):
+        power = power_fn(n, alpha=alpha, **kwargs)
+        if not np.isfinite(power):
+            raise PowerSearchError(f"Power pada n = {n} tidak dapat dihitung secara numerik.")
+        return power >= target_power
+
+    if min_n > max_n:
+        return None
+    lo = min_n
+    if reached(lo):
+        return lo
+    while lo < max_n:
+        hi = min(2 * lo, max_n)
+        try:
+            above = reached(hi)
+        except PowerSearchError:
+            # A smaller n may already reach the target before the numeric failure.
+            for n in range(lo + 1, hi + 1):
+                if reached(n):
+                    return n
+            return None
+        if above:
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if reached(mid):
+                    hi = mid
+                else:
+                    lo = mid
+            return hi
+        lo = hi
+    return None
+
+
+def _sample_size(power_fn, target, alpha, **kwargs):
+    try:
+        n = find_n(power_fn, target, alpha, **kwargs)
+    except PowerSearchError as exc:
+        return str(exc)
+    return n if n is not None else "Target belum tercapai hingga n = 5.000."
 
 
 # ─── Helper: Buat kurva power ─────────────────────────────────────────────────
@@ -231,7 +263,7 @@ def sensitivity_table(power_fn, alpha: float, target_power: float,
         row = {"Effect Size": f"{es_label} ({label_key}={es_val})"}
         kw = {**base_kwargs, label_key: es_val}
         for tp in targets:
-            n = find_n(power_fn, tp, alpha, **kw)
+            n = _sample_size(power_fn, tp, alpha, **kw)
             row[f"Power {tp:.0%}"] = n
         rows.append(row)
     return pd.DataFrame(rows)
@@ -273,14 +305,14 @@ def _effect_size_help():
 """)
 
 
-def _result_card(n_min: int, power_achieved: float, alpha: float, target_power: float):
+def _result_card(n_min: int, power_achieved: float, alpha: float, target_power: float, unit="responden total"):
     """Card metrik utama hasil kalkulasi."""
     col1, col2, col3 = st.columns(3)
     with col1:
         st.markdown(f"""<div class="rs-metric">
             <div class="rs-metric-label">Sampel Minimum</div>
             <div class="rs-metric-value" style="color:#185FA5">{n_min}</div>
-            <div class="rs-metric-sub">responden / kelompok</div>
+            <div class="rs-metric-sub">{unit}</div>
         </div>""", unsafe_allow_html=True)
     with col2:
         ok = power_achieved >= target_power
@@ -328,11 +360,15 @@ def tab_ttest():
             power_fn  = power_ttest_paired
             label     = "t-Test Berpasangan"
 
-        n_min = find_n(power_fn, target_power, alpha, d=d)
+        n_min = _sample_size(power_fn, target_power, alpha, d=d)
+        if isinstance(n_min, str):
+            st.warning(n_min)
+            st.session_state.pop("_power_ttest", None)
+            return
         p_ach = power_fn(n_min, d=d, alpha=alpha)
 
     with c2:
-        _result_card(n_min, p_ach, alpha, target_power)
+        _result_card(n_min, p_ach, alpha, target_power, "per kelompok" if jenis == "Dua Sampel Independen" else "pasangan" if jenis.startswith("Berpasangan") else "responden total")
         n_range = np.arange(2, min(n_min * 3, 501))
         fig = make_power_curve(power_fn, n_range, alpha, target_power, n_min, label, d=d)
         st.plotly_chart(fig, use_container_width=True)
@@ -369,12 +405,16 @@ def tab_anova():
         alpha, target_power = _sidebar_params("an")
 
         fn = lambda n, alpha, f: power_anova(n, k, f, alpha)
-        n_min = find_n(fn, target_power, alpha, f=f)
+        n_min = _sample_size(fn, target_power, alpha, f=f)
+        if isinstance(n_min, str):
+            st.warning(n_min)
+            st.session_state.pop("_power_anova", None)
+            return
         p_ach = power_anova(n_min, k, f, alpha)
         n_total = n_min * k
 
     with c2:
-        _result_card(n_min, p_ach, alpha, target_power)
+        _result_card(n_min, p_ach, alpha, target_power, "per kelompok")
         st.info(f"💡 Total sampel (semua kelompok): **{n_total} responden** ({n_min} × {k} kelompok)")
         n_range = np.arange(2, min(n_min * 3, 301))
         powers  = [power_anova(int(n), k, f, alpha) for n in n_range]
@@ -406,9 +446,9 @@ def tab_anova():
         fn2 = lambda n, alpha, f: power_anova(n, k, f, alpha)
         row = {f"f ({es_label})": fv}
         for tp in [0.70, 0.80, 0.90, 0.95]:
-            n = find_n(fn2, tp, alpha, f=fv)
+            n = _sample_size(fn2, tp, alpha, f=fv)
             row[f"Power {tp:.0%} (n/grp)"] = n
-            row[f"Power {tp:.0%} (N total)"] = n * k
+            row[f"Power {tp:.0%} (N total)"] = n * k if isinstance(n, int) else n
         rows.append(row)
     st.dataframe(pd.DataFrame(rows), use_container_width=True)
     # Simpan hasil tab ini ke session_state
@@ -437,7 +477,11 @@ def tab_regresi():
         alpha, target_power = _sidebar_params("rg")
 
         fn = lambda n, alpha, f2: power_regression(n, u, f2, alpha)
-        n_min = find_n(fn, target_power, alpha, f2=f2)
+        n_min = _sample_size(fn, target_power, alpha, f2=f2)
+        if isinstance(n_min, str):
+            st.warning(n_min)
+            st.session_state.pop("_power_regresi", None)
+            return
         p_ach = power_regression(n_min, u, f2, alpha)
 
         # Rule of thumb Green (1991): N ≥ 50 + 8u
@@ -463,7 +507,7 @@ def tab_regresi():
         fn2 = lambda n, alpha, f2: power_regression(n, u, f2, alpha)
         row = {f"f² ({es_label})": f2v}
         for tp in [0.70, 0.80, 0.90, 0.95]:
-            row[f"Power {tp:.0%}"] = find_n(fn2, tp, alpha, f2=f2v)
+            row[f"Power {tp:.0%}"] = _sample_size(fn2, tp, alpha, f2=f2v)
         rows.append(row)
     st.dataframe(pd.DataFrame(rows), use_container_width=True)
     # Simpan hasil tab ini ke session_state
@@ -491,7 +535,11 @@ def tab_proporsi():
             alpha, target_power = _sidebar_params("pr")
 
             fn = lambda n, alpha: power_proportion_one(n, p0, p1, alpha)
-            n_min = find_n(fn, target_power, alpha)
+            n_min = _sample_size(fn, target_power, alpha)
+            if isinstance(n_min, str):
+                st.warning(n_min)
+                st.session_state.pop("_power_proporsi", None)
+                return
             p_ach = power_proportion_one(n_min, p0, p1, alpha)
             label = "Uji Proporsi Satu Sampel"
         else:
@@ -500,12 +548,16 @@ def tab_proporsi():
             alpha, target_power = _sidebar_params("pr")
 
             fn = lambda n, alpha: power_proportion_two(n, p1, p2, alpha)
-            n_min = find_n(fn, target_power, alpha)
+            n_min = _sample_size(fn, target_power, alpha)
+            if isinstance(n_min, str):
+                st.warning(n_min)
+                st.session_state.pop("_power_proporsi", None)
+                return
             p_ach = power_proportion_two(n_min, p1, p2, alpha)
             label = "Uji Proporsi Dua Sampel (per kelompok)"
 
     with c2:
-        _result_card(n_min, p_ach, alpha, target_power)
+        _result_card(n_min, p_ach, alpha, target_power, "per kelompok" if jenis != "Satu Proporsi" else "responden total")
 
         n_range = np.arange(5, min(n_min * 3, 801))
         fig = make_power_curve(fn, n_range, alpha, target_power, n_min, label)
@@ -524,7 +576,7 @@ def tab_proporsi():
             fn_v = lambda n, alpha, pv=p1_v: power_proportion_one(n, p0, pv, alpha)
             row = {"Δ (p₁ − p₀)": f"+{delta:.2f}", "p₁": f"{p1_v:.2f}"}
             for tp in [0.70, 0.80, 0.90]:
-                row[f"Power {tp:.0%}"] = find_n(fn_v, tp, alpha)
+                row[f"Power {tp:.0%}"] = _sample_size(fn_v, tp, alpha)
             rows.append(row)
         st.dataframe(pd.DataFrame(rows), use_container_width=True)
     else:
@@ -535,7 +587,7 @@ def tab_proporsi():
             fn_v = lambda n, alpha, pv=p2_v: power_proportion_two(n, p1, pv, alpha)
             row = {"Δ (p₂ − p₁)": f"+{delta:.2f}", "p₂": f"{p2_v:.2f}"}
             for tp in [0.70, 0.80, 0.90]:
-                row[f"Power {tp:.0%} (n/grp)"] = find_n(fn_v, tp, alpha)
+                row[f"Power {tp:.0%} (n/grp)"] = _sample_size(fn_v, tp, alpha)
             rows.append(row)
         st.dataframe(pd.DataFrame(rows), use_container_width=True)
     # Simpan hasil tab ini ke session_state
@@ -562,7 +614,11 @@ def tab_korelasi():
         alpha, target_power = _sidebar_params("kr")
 
         fn = lambda n, alpha: power_correlation(n, r, alpha)
-        n_min = find_n(fn, target_power, alpha)
+        n_min = _sample_size(fn, target_power, alpha, min_n=4)
+        if isinstance(n_min, str):
+            st.warning(n_min)
+            st.session_state.pop("_power_korelasi", None)
+            return
         p_ach = power_correlation(n_min, r, alpha)
 
     with c2:
@@ -596,7 +652,7 @@ def tab_korelasi():
         lambda n, alpha, r: power_correlation(n, r, alpha),
         alpha, target_power,
         {k: COHEN_R[v] for k, v in EFFECT_SIZE_LABELS.items()},
-        label_key="r"
+        label_key="r", min_n=4
     )
     st.dataframe(tbl.set_index("Effect Size"), use_container_width=True)
     # Simpan hasil tab ini ke session_state
@@ -634,7 +690,11 @@ def tab_chisquare():
         alpha, target_power = _sidebar_params("cs")
 
         fn = lambda n, alpha: power_chisquare(n, w, df_chi, alpha)
-        n_min = find_n(fn, target_power, alpha)
+        n_min = _sample_size(fn, target_power, alpha)
+        if isinstance(n_min, str):
+            st.warning(n_min)
+            st.session_state.pop("_power_chisquare", None)
+            return
         p_ach = power_chisquare(n_min, w, df_chi, alpha)
         st.caption(f"df = {df_chi}")
 
@@ -747,6 +807,7 @@ def _save_power_state():
         if val:
             tabs_data[key.replace("_power_", "")] = val
 
+    st.session_state.pop("power_result", None)
     if tabs_data:
         st.session_state["power_result"] = {
             "tabs":    tabs_data,

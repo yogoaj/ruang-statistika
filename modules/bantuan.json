@@ -1,0 +1,212 @@
+{
+  "Beranda": {
+    "purpose": "Kenali alur aplikasi sebelum memulai penelitian.",
+    "data": "Belum memerlukan berkas atau kolom.",
+    "file": "—",
+    "steps": "Mulai dari menu Upload & Cleaning, lalu pilih modul.",
+    "result": "Identifikasi alur unggah, analisis, laporan."
+  },
+  "Wizard": {
+    "purpose": "Pilih uji berdasarkan pertanyaan dan desain penelitian.",
+    "data": "Tentukan jenis respons, jumlah kelompok, dan apakah pengukuran berpasangan.",
+    "file": "—",
+    "steps": "Pilih tujuan membandingkan rerata tiga kelompok independen, dengan hasil berupa skor numerik.",
+    "result": "Cocokkan rekomendasi dengan desain tiga kelompok pada pelatihan.csv."
+  },
+  "Upload": {
+    "purpose": "Periksa berkas dan tentukan variabel sebelum analisis.",
+    "data": "Satu baris per peserta dan satu kolom per variabel. Header berisi nama kolom.",
+    "file": "pelatihan.csv",
+    "steps": "Unggah lalu simpan. Tandai id sebagai pengenal dan kelompok sebagai kategori. Pilih kolom numerik sesuai latihan.",
+    "result": "240 baris, 15 kolom, ID unik, tanpa nilai kosong."
+  },
+  "Scraping": {
+    "purpose": "Ubah teks sumber menjadi tabel terstruktur.",
+    "data": "Teks berisi nama kelas, bulan, dan jumlah peserta.",
+    "file": "teks-latihan.txt",
+    "steps": "Salin isi berkas ke tab ekstraksi teks. Minta kolom kelas, bulan dan jumlah. Ekstraksi AI memakai kunci dan kuota penyedia.",
+    "result": "Empat baris kelas–bulan. Untuk latihan mandiri, cocokkan dengan dua kalimat sumber."
+  },
+  "EDA": {
+    "purpose": "Kenali bentuk distribusi dan komposisi sampel.",
+    "data": "Satu skor numerik dan satu kategori kelompok per peserta.",
+    "file": "pelatihan.csv",
+    "steps": "Lihat distribusi skor_akhir lalu komposisi kelompok.",
+    "result": "Tiga kelompok, masing-masing 80 peserta."
+  },
+  "Compute": {
+    "purpose": "Gabungkan beberapa item atau transformasikan variabel.",
+    "data": "Kolom A1, A2, A3 berisi skor numerik dalam satu baris per peserta.",
+    "file": "pelatihan.csv",
+    "steps": "Buat skor komposit rata-rata A1, A2, A3 dengan nama skor_A.",
+    "result": "Periksa hasil pada satu baris dengan menghitung rata-rata tiga item."
+  },
+  "Deskriptif": {
+    "purpose": "Ringkas pusat, sebaran, dan jumlah observasi.",
+    "data": "Satu atau beberapa kolom numerik.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih hanya skor_akhir.",
+    "result": "N = 240 dan rerata sekitar 62,163."
+  },
+  "Validitas": {
+    "purpose": "Periksa konsistensi internal skala multi-item.",
+    "data": "Satu responden per baris. Item A1–A3 memakai skala yang sama.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih A1, A2, A3 sebagai satu skala di Upload. Lihat korelasi item–total terkoreksi dan alpha.",
+    "result": "Tabel item memuat tiga butir. Bedakan korelasi dengan total penuh dan dengan total tanpa item."
+  },
+  "Korelasi": {
+    "purpose": "Ukur arah dan kekuatan hubungan linier dua variabel.",
+    "data": "Dua variabel numerik yang berpasangan pada peserta yang sama.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih jam_latihan dan skor_akhir. Baca sel silang pada matriks Pearson.",
+    "result": "r sekitar 0,495. Bila hasil berbeda, periksa kolom dan versi data."
+  },
+  "Kelompok": {
+    "purpose": "Bandingkan ringkasan skor antar kategori.",
+    "data": "Satu faktor kategori dan satu respons numerik.",
+    "file": "pelatihan.csv",
+    "steps": "Gunakan kelompok sebagai kategori dan skor_akhir sebagai hasil.",
+    "result": "Bandingkan rerata dan N untuk A, B, C."
+  },
+  "Klaster": {
+    "purpose": "Kelompokkan peserta menurut kemiripan profil.",
+    "data": "Beberapa fitur numerik per peserta. Hindari ID sebagai fitur.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih jam_latihan, skor_awal, motivasi. Coba k = 3 dan periksa profil klaster.",
+    "result": "Jumlah anggota ketiga klaster semestinya 240. Label klaster tidak memiliki urutan mutu."
+  },
+  "Reliabilitas ICC": {
+    "purpose": "Nilai kesepakatan penilai pada subjek yang sama.",
+    "data": "Data lebar. Satu kolom per penilai dan satu baris per subjek.",
+    "file": "penilai.csv",
+    "steps": "Pilih penilai_1 sampai penilai_3. Satu baris mewakili satu subjek. Pilih model ICC sesuai desain penilai.",
+    "result": "40 subjek dan tiga penilai. Bedakan reliabilitas satu penilai dan rata-rata penilai."
+  },
+  "Outlier": {
+    "purpose": "Tandai nilai ekstrem untuk ditinjau.",
+    "data": "Kolom numerik dan ID untuk melacak observasi asal.",
+    "file": "pelatihan.csv",
+    "steps": "Coba metode IQR pada skor_akhir. Periksa ID baris yang ditandai.",
+    "result": "Tinjau observasi terhadap batas bawah dan atas. Nilai ekstrem belum tentu salah."
+  },
+  "Uji Asumsi": {
+    "purpose": "Periksa asumsi sebelum memilih uji atau model.",
+    "data": "Respons numerik dan kategori kelompok untuk homogenitas.",
+    "file": "pelatihan.csv",
+    "steps": "Gunakan skor_akhir dan kelompok untuk pemeriksaan homogenitas varians.",
+    "result": "Tuliskan asumsi yang diperiksa dan bandingkan variasi antarkelompok."
+  },
+  "Uji Beda": {
+    "purpose": "Uji perbedaan hasil dua kelompok.",
+    "data": "Skor numerik dan penanda kelompok independen atau dua pengukuran berpasangan.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih mode variabel kelompok. Bandingkan A dan B pada skor_akhir dengan uji t independen.",
+    "result": "80 observasi per kelompok. Catat arah selisih rerata sesuai urutan kelompok."
+  },
+  "Uji Nonparametrik": {
+    "purpose": "Bandingkan pengukuran berpasangan berbasis peringkat.",
+    "data": "Data lebar. Satu peserta per baris, satu kolom per waktu.",
+    "file": "pelatihan.csv",
+    "steps": "Pasangkan skor_awal dan skor_akhir untuk Wilcoxon. Tambahkan skor_lanjut untuk Friedman.",
+    "result": "Satu ID memiliki tiga pengukuran. Simpan hasil tiap uji tersendiri."
+  },
+  "Power Analysis": {
+    "purpose": "Rencanakan ukuran sampel sebelum mengumpulkan data.",
+    "data": "Masukkan desain, perkiraan effect size, α, dan target power.",
+    "file": "—",
+    "steps": "Pilih dua sampel independen, d = 0,5, α = 0,05 dan target 80%.",
+    "result": "Nilai minimum adalah 64 peserta per kelompok atau 128 total. Pada n = 63 power masih kurang dari 80%."
+  },
+  "ANOVA": {
+    "purpose": "Uji apakah rerata tiga atau lebih kelompok berbeda.",
+    "data": "Satu faktor kategori dan respons numerik.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih kelompok sebagai faktor dan skor_akhir sebagai respons.",
+    "result": "Tiga kelompok. Derajat bebas antarkelompok = 2 dan dalam kelompok = 237."
+  },
+  "Regresi": {
+    "purpose": "Jelaskan variasi respons numerik dengan satu atau lebih prediktor.",
+    "data": "Satu respons numerik dan kolom untuk setiap prediktor.",
+    "file": "pelatihan.csv",
+    "steps": "Tetapkan Y = skor_akhir dan X = jam_latihan, skor_awal.",
+    "result": "Dua prediktor. Tafsirkan perubahan skor dengan salah satu prediktor tetap."
+  },
+  "Regresi Logistik": {
+    "purpose": "Modelkan peluang kejadian biner.",
+    "data": "Respons berkode 0/1 dan satu atau lebih prediktor.",
+    "file": "pelatihan.csv",
+    "steps": "Tetapkan Y = lulus dan X = skor_awal, jam_latihan.",
+    "result": "Target 0/1 dengan 106 bernilai 1. Peluang prediksi berada dalam rentang 0–1."
+  },
+  "OLS Plus": {
+    "purpose": "Periksa koefisien dan diagnostik model linier.",
+    "data": "Respons numerik dan beberapa prediktor numerik.",
+    "file": "pelatihan.csv",
+    "steps": "Gunakan Y = skor_akhir dan X = skor_awal, jam_latihan, motivasi. Periksa diagnostik model.",
+    "result": "Baca VIF dan pola residual bersama koefisien ketiga prediktor."
+  },
+  "OLS Robust": {
+    "purpose": "Periksa sensitivitas model terhadap pembobotan atau observasi berpengaruh.",
+    "data": "Respons dan prediktor numerik. WLS memerlukan bobot positif.",
+    "file": "pelatihan.csv",
+    "steps": "Bandingkan OLS dengan model robust. Untuk WLS manual pilih bobot sebagai bobot, dengan Y = skor_akhir serta X = jam_latihan, skor_awal.",
+    "result": "Seluruh bobot positif. Bobot buatan ini untuk mempelajari pengaruh pilihan bobot."
+  },
+  "Time Series": {
+    "purpose": "Pelajari tren musiman dan prakiraan.",
+    "data": "Satu baris per periode, tanggal berurutan dan respons numerik.",
+    "file": "bulanan.csv",
+    "steps": "Pilih jumlah dan kolom waktu bulan. Gunakan periode 12 untuk dekomposisi musiman.",
+    "result": "72 observasi bulanan berurutan. Bandingkan tren dan pola berulang tahunan."
+  },
+  "Mediasi": {
+    "purpose": "Pelajari hubungan tidak langsung melalui mediator.",
+    "data": "Prediktor X, mediator M dan respons Y per peserta.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih X = jam_latihan, M = motivasi dan Y = skor_akhir.",
+    "result": "Identifikasi jalur X→M dan M→Y. Data latihan ini tidak menetapkan hubungan sebab-akibat."
+  },
+  "Moderasi": {
+    "purpose": "Uji apakah hubungan X dengan Y berubah menurut moderator.",
+    "data": "Prediktor X, moderator W, dan respons Y per peserta.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih X = jam_latihan, W = skor_awal dan Y = skor_akhir.",
+    "result": "Temukan koefisien interaksi. Signifikansi interaksi bukan syarat latihan berhasil."
+  },
+  "EFA": {
+    "purpose": "Telusuri dimensi laten dari beberapa item.",
+    "data": "Satu peserta per baris dengan enam item berskala sama.",
+    "file": "pelatihan.csv",
+    "steps": "Pilih A1, A2, A3, B1, B2, B3. Bandingkan pola loading untuk dua faktor.",
+    "result": "Periksa pengelompokan item. Urutan dan tanda faktor dapat berbeda."
+  },
+  "SEM": {
+    "purpose": "Uji model pengukuran dan hubungan struktural antarkonstruk.",
+    "data": "Enam kolom indikator numerik. Sintaks model memakai nama kolom yang sama.",
+    "file": "pelatihan.csv",
+    "steps": "Pada mode SEM, masukkan satu baris per persamaan dari model-sem.txt. Pilih keenam item di Upload.",
+    "result": "Periksa dua konstruk dan satu jalur struktural. Perhatikan status konvergensi."
+  },
+  "CFA": {
+    "purpose": "Uji struktur faktor yang sudah ditentukan.",
+    "data": "Tetapkan indikator pada konstruk sebelum menjalankan model.",
+    "file": "pelatihan.csv",
+    "steps": "Definisikan dua konstruk dengan A1–A3 dan B1–B3. Pilih keenam item di Upload.",
+    "result": "Periksa loading, kecocokan model dan status konvergensi."
+  },
+  "Chat AI": {
+    "purpose": "Diskusikan keluaran analisis menggunakan penyedia AI pilihan Anda.",
+    "data": "Gunakan data sintetis dan ringkasan numerik latihan.",
+    "file": "pelatihan.csv",
+    "steps": "Bila memakai kunci penyedia sendiri, pilih skor_akhir dan minta penjelasan ringkasan deskriptif.",
+    "result": "Cocokkan N dan rerata dengan menu Deskriptif. Latihan opsional memakai layanan eksternal."
+  },
+  "Laporan": {
+    "purpose": "Susun hasil terpilih menjadi dokumen untuk ditinjau.",
+    "data": "Data aktif dan keluaran analisis dari sesi yang sama.",
+    "file": "pelatihan.csv",
+    "steps": "Jalankan Regresi lalu buka Generate Laporan dalam sesi latihan yang sama.",
+    "result": "Cocokkan nama variabel, jumlah pengamatan dan koefisien dengan output modul."
+  }
+}

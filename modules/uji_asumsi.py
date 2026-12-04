@@ -1071,40 +1071,7 @@ def render(ctx: dict):
 
         # ── Panduan cepat ─────────────────────────────────────────────────
         st.markdown("---")
-        with st.expander("📚 Panduan: Kapan Pakai Parametrik vs Non-Parametrik?"):
-            guide_df = pd.DataFrame([
-                {
-                    "Kondisi":                 "Data normal, varians homogen",
-                    "Uji Perbedaan":           "t-test / ANOVA",
-                    "Uji Korelasi":            "Pearson",
-                    "Regresi":                 "OLS / OLS+",
-                },
-                {
-                    "Kondisi":                 "Data tidak normal, N kecil",
-                    "Uji Perbedaan":           "Mann-Whitney / Kruskal-Wallis",
-                    "Uji Korelasi":            "Spearman / Kendall",
-                    "Regresi":                 "Robust Regression / Bootstrap",
-                },
-                {
-                    "Kondisi":                 "Varians tidak homogen",
-                    "Uji Perbedaan":           "Welch's t-test / Welch ANOVA",
-                    "Uji Korelasi":            "Pearson (robust)",
-                    "Regresi":                 "WLS (Weighted Least Squares)",
-                },
-                {
-                    "Kondisi":                 "Hubungan tidak linier",
-                    "Uji Perbedaan":           "–",
-                    "Uji Korelasi":            "Spearman",
-                    "Regresi":                 "Regresi Polinomial / GAM",
-                },
-                {
-                    "Kondisi":                 "Data normal, N ≥ 100 (CLT berlaku)",
-                    "Uji Perbedaan":           "t-test / ANOVA",
-                    "Uji Korelasi":            "Pearson",
-                    "Regresi":                 "OLS tetap valid",
-                },
-            ])
-            st.dataframe(guide_df, use_container_width=True, hide_index=True)
+        render_guide()
 
         # ── AI Narasi ─────────────────────────────────────────────────────
         if ai_enabled:
@@ -1240,3 +1207,40 @@ def _ai_interpret_assumptions(
     )
 
     return call_ai_api(prompt, system=system, api_key=api_key, provider=provider)
+
+
+def render_guide():
+    with st.expander("📚 Panduan: Kapan Pakai Parametrik vs Non-Parametrik?"):
+        guide_df = pd.DataFrame([
+            {
+                "Kondisi":                 "Data normal, varians homogen",
+                "Uji Perbedaan":           "t-test / ANOVA",
+                "Uji Korelasi":            "Pearson",
+                "Regresi":                 "OLS / OLS+",
+            },
+            {
+                "Kondisi":                 "Data tidak normal, N kecil",
+                "Uji Perbedaan":           "Mann-Whitney / Kruskal-Wallis",
+                "Uji Korelasi":            "Spearman / Kendall",
+                "Regresi":                 "Robust Regression / Bootstrap",
+            },
+            {
+                "Kondisi":                 "Varians tidak homogen",
+                "Uji Perbedaan":           "Welch's t-test / Welch ANOVA",
+                "Uji Korelasi":            "Pearson (robust)",
+                "Regresi":                 "WLS (Weighted Least Squares)",
+            },
+            {
+                "Kondisi":                 "Hubungan tidak linier",
+                "Uji Perbedaan":           "–",
+                "Uji Korelasi":            "Spearman",
+                "Regresi":                 "Regresi Polinomial / GAM",
+            },
+            {
+                "Kondisi":                 "Data normal, N ≥ 100 (CLT berlaku)",
+                "Uji Perbedaan":           "t-test / ANOVA",
+                "Uji Korelasi":            "Pearson",
+                "Regresi":                 "OLS tetap valid",
+            },
+        ])
+        st.dataframe(guide_df, use_container_width=True, hide_index=True)

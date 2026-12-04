@@ -114,10 +114,11 @@ def collect_session_results() -> dict:
         "cfa_result":             ("cfa",              "CFA Standalone"),
         "scraping_session":       ("scraping",         "Web Scraping"),
         # Non-parametrik (v4.8 bugfix — key dipisah dari uji_beda_result)
-        "wilcoxon_result":        ("uji_nonparametrik", "Wilcoxon Signed-Rank"),
-        "friedman_result":        ("uji_nonparametrik", "Friedman Test"),
-        "mcnemar_result":         ("uji_nonparametrik", "McNemar Test"),
-        "cochran_result":         ("uji_nonparametrik", "Cochran Q Test"),
+        "wilcoxon_result":        ("wilcoxon", "Wilcoxon Signed-Rank"),
+        "friedman_result":        ("friedman", "Friedman Test"),
+        "mcnemar_result":         ("mcnemar", "McNemar Test"),
+        "cochran_result":         ("cochran", "Cochran Q Test"),
+        "time_series_result":     ("time_series", "Time Series Analysis"),
         # Power Analysis (v4.8 bugfix — sebelumnya tidak disimpan sama sekali)
         "power_result":           ("power_analysis",    "Power Analysis & Sample Size"),
     }
@@ -148,11 +149,6 @@ def collect_session_results() -> dict:
         "eda_summary":        ("eda",              "Eksplorasi Data (EDA)"),
         "cfa_result":         ("cfa",              "CFA Standalone"),
         "scraping_result":    ("scraping",         "Web Scraping"),
-        # Non-parametrik fallback (v4.8)
-        "wilcoxon_result":    ("uji_nonparametrik", "Wilcoxon Signed-Rank"),
-        "friedman_result":    ("uji_nonparametrik", "Friedman Test"),
-        "mcnemar_result":     ("uji_nonparametrik", "McNemar Test"),
-        "cochran_result":     ("uji_nonparametrik", "Cochran Q Test"),
         "power_result":       ("power_analysis",    "Power Analysis & Sample Size"),
     }
 
@@ -235,8 +231,7 @@ def collect_session_results() -> dict:
             for kw in keywords:
                 if kw in ss_key_lower:
                     val = st.session_state.get(ss_key)
-                    if (val is not None and val != {} and val != []
-                            and not isinstance(val, (bool, str, int, float))):
+                    if isinstance(val, dict) and val and ss_key not in CONFIRMED_KEYS:
                         collected[module_id] = {
                             "label": MODULE_LABELS.get(module_id, module_id),
                             "data":  _normalize_mod_data(module_id, val),

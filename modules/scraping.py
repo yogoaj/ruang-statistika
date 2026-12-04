@@ -574,6 +574,10 @@ def _tab_hasil(ai_enabled, api_key, ai_provider):
     with col_s2:
         st.markdown("<br/>", unsafe_allow_html=True)
         if st.button("✅ Kirim ke df_clean", type="primary", use_container_width=True):
+            from utils.dataset_state import clear_analysis
+            clear_analysis(st.session_state, keep=("scraping_result", "scraping_session", "scraping_log"))
+            for key in ("upload_revision", "draft_revision", "upload_draft", "draft_types", "var_types", "mapping_info"):
+                st.session_state.pop(key, None)
             st.session_state["df_clean"]      = df_send.copy()
             st.session_state["selected_cols"] = [
                 c for c in df_send.columns

@@ -3,6 +3,7 @@ utils/stats_helpers.py — Reusable statistical computation functions
 Ruang Statistika v4.0 (Enhanced with Categorical Encoding)
 """
 
+import csv
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -12,17 +13,29 @@ from typing import Optional, List, Tuple
 
 # ── Data Loading ──────────────────────────────────────────────────────────────
 
-def load_data(uploaded_file) -> Optional[pd.DataFrame]:
+def load_data(uploaded_file, delimiter=None) -> Optional[pd.DataFrame]:
     """Memuat file CSV, Excel, SPSS (.sav), Stata (.dta), atau teks (.txt)."""
+    uploaded_file.seek(0)
     name = uploaded_file.name.lower()
 
     # ── CSV ──────────────────────────────────────────────────────────────────
     if name.endswith(".csv"):
-        for enc in ["utf-8", "latin-1", "iso-8859-1"]:
+        sample = uploaded_file.read(65536)
+        try:
+            sample_text = sample.decode("utf-8-sig", errors="replace")
             try:
-                return pd.read_csv(uploaded_file, encoding=enc)
-            except Exception:
+                separator = delimiter or csv.Sniffer().sniff(sample_text, delimiters=",;\t").delimiter
+            except csv.Error:
+                separator = delimiter or ","
+            for encoding in ("utf-8-sig", "latin-1"):
                 uploaded_file.seek(0)
+                try:
+                    return pd.read_csv(uploaded_file, encoding=encoding, sep=separator)
+                except UnicodeDecodeError:
+                    continue
+        except (ValueError, pd.errors.ParserError) as exc:
+            st.error(f"CSV gagal dibaca. Periksa pemisah dan jumlah kolom. {exc}")
+            return None
 
     # ── Excel ─────────────────────────────────────────────────────────────────
     elif name.endswith((".xlsx", ".xls")):
@@ -91,9 +104,8 @@ def load_data(uploaded_file) -> Optional[pd.DataFrame]:
     return None
 
 
-@st.cache_data
-def auto_clean(df: pd.DataFrame) -> Tuple[pd.DataFrame, dict]:
-    """Pembersihan data otomatis: hanya hapus duplikat, biarkan missing."""
+def auto_clean(df: pd.DataFrame, remove_duplicates: bool = False) -> Tuple[pd.DataFrame, dict]:
+    """Periksa kualitas data dan hapus baris identik hanya jika dipilih."""
     report = {
         "original_rows": len(df),
         "original_cols": len(df.columns),
@@ -103,7 +115,8 @@ def auto_clean(df: pd.DataFrame) -> Tuple[pd.DataFrame, dict]:
     report["missing_per_col"] = missing[missing > 0].to_dict()
     report["duplicates"] = int(df.duplicated().sum())
 
-    df_clean = df.drop_duplicates().copy()
+    df_clean = (df.drop_duplicates() if remove_duplicates else df).copy()
+    report["duplicates_removed"] = len(df) - len(df_clean)
     
     # Deteksi kolom numerik asli[cite: 8]
     numeric_cols = df_clean.select_dtypes(include=[np.number]).columns.tolist()
@@ -434,23 +447,24 @@ def narrate_correlation(corr: pd.DataFrame) -> str:
     """Prosa ilmiah hasil korelasi — output HTML."""
     cols = corr.columns.tolist()
     kuat, sedang = [], []
+    undefined = 0
     for i in range(len(cols)):
         for j in range(i + 1, len(cols)):
             r = corr.iloc[i, j]
+            if not np.isfinite(r):
+                undefined += 1
+                continue
             arah = "positif" if r > 0 else "negatif"
             if abs(r) >= 0.7:
                 kuat.append(f"{cols[i]} &amp; {cols[j]} (r = {r:.3f}, kuat {arah})")
             elif abs(r) >= 0.4:
                 sedang.append(f"{cols[i]} &amp; {cols[j]} (r = {r:.3f}, sedang {arah})")
 
-    if not kuat and not sedang:
-        return (
-            "Hasil analisis korelasi menunjukkan bahwa tidak terdapat hubungan yang kuat "
-            "(|r| ≥ 0,40) di antara variabel-variabel yang dianalisis. "
-            "Hal ini mengindikasikan rendahnya multikolinearitas antar prediktor."
-        )
-
     parts = []
+    if undefined:
+        parts.append(f"{undefined} pasangan tidak dapat dihitung. Periksa variasi dan kelengkapan data.")
+    if not kuat and not sedang and undefined < len(cols) * (len(cols) - 1) // 2:
+        parts.append("Semua korelasi yang dapat dihitung memiliki |r| di bawah 0,40.")
     if kuat:
         parts.append(
             f"Hubungan <b>kuat</b> (|r| ≥ 0,70) ditemukan antara: {'; '.join(kuat)}."

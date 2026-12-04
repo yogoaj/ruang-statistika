@@ -337,6 +337,20 @@ def _normalize_mod_data(mod_key: str, raw: dict) -> dict:
             if raw.get(field) is not None and out.get(field) is None:
                 out[field] = raw[field]
 
+    elif mod_key in ("wilcoxon", "friedman", "mcnemar", "cochran"):
+        fields = {
+            "num_col": "Variabel", "col_pre": "Sebelum", "col_post": "Sesudah",
+            "selected": "Kondisi", "n": "Subjek", "n_total": "Observasi", "k": "Kondisi (k)",
+            "g1_mean": "Median pertama", "g2_mean": "Median kedua",
+            "b": "Pasangan b", "c": "Pasangan c", "statistic": "Statistik uji",
+            "chi2_stat": "χ²", "q_stat": "Q", "df_q": "df", "p_value": "p",
+            "alpha": "α", "effect_size": "Effect size", "phi_eff": "Phi",
+            "signifikan": "Signifikan",
+        }
+        rows = [(label, ", ".join(map(str, raw[k])) if isinstance(raw[k], list) else str(raw[k]))
+                for k, label in fields.items() if k in raw]
+        out["test_table"] = pd.DataFrame(rows, columns=["Ukuran", "Hasil"])
+
     elif mod_key == "power_analysis":
         for field in ("test_type", "effect_size", "alpha", "power", "n_total", "n_per_group", "ai_text"):
             if raw.get(field) is not None and out.get(field) is None:
@@ -344,8 +358,8 @@ def _normalize_mod_data(mod_key: str, raw: dict) -> dict:
 
     # ── Time Series ──────────────────────────────────────────────────────────
     elif mod_key == "time_series":
-        order    = out.get("order", (0, 0, 0))
-        seas_ord = out.get("seasonal_order", (0, 0, 0, 0))
+        order    = out.get("order") or (0, 0, 0)
+        seas_ord = out.get("seasonal_order") or (0, 0, 0, 0)
         metrics  = out.get("metrics", {})
         p, d, q  = order if len(order) == 3 else (0, 0, 0)
         P, D, Q, S = seas_ord if len(seas_ord) == 4 else (0, 0, 0, 0)
@@ -363,7 +377,17 @@ def _normalize_mod_data(mod_key: str, raw: dict) -> dict:
         out["d_suggest"]       = out.get("stasioner", {}).get("d_suggest", 0)
         out["decompose_type"]  = out.get("decompose", {}).get("model_type", "—")
         fc = out.get("forecast_mean", [])
-        out["forecast_preview"] = fc[:6] if fc else []
+        out["forecast_preview"] = list(fc[:6]) if fc is not None else []
+        forecast = out["forecast_preview"]
+        if forecast:
+            preview = {"Periode ke-": list(range(1, len(forecast) + 1)),
+                       "Prakiraan": [round(v, 4) for v in forecast]}
+            for field, label in (("conf_int_lower", "Batas bawah"), ("conf_int_upper", "Batas atas")):
+                bounds = raw.get(field)
+                if bounds is not None and len(bounds) >= len(forecast):
+                    preview[label] = [round(v, 4) for v in bounds[:len(forecast)]]
+            out["forecast_table"] = pd.DataFrame(preview).astype(str)
+
 
 
     return out

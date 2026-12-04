@@ -450,9 +450,9 @@ def _tab_arima(series: pd.Series, col_name: str, alpha: float):
             metrics   = _metrics(test, pred_test)
 
             # Forecast ke depan
-            forecast_res = model_fit.get_forecast(steps=int(n_forecast))
+            forecast_res = model_fit.append(test, refit=False).get_forecast(steps=int(n_forecast))
             forecast_mean = forecast_res.predicted_mean
-            conf_int      = forecast_res.conf_int(alpha=alpha)
+            conf_int      = np.asarray(forecast_res.conf_int(alpha=alpha))
 
             # Simpan ke session_state
             st.session_state["_ts_model_result"] = {
@@ -465,8 +465,8 @@ def _tab_arima(series: pd.Series, col_name: str, alpha: float):
                 "test":            test.tolist(),
                 "pred_test":       pred_test.tolist(),
                 "forecast_mean":   forecast_mean.tolist(),
-                "conf_int_lower":  conf_int.iloc[:, 0].tolist(),
-                "conf_int_upper":  conf_int.iloc[:, 1].tolist(),
+                "conf_int_lower":  conf_int[:, 0].tolist(),
+                "conf_int_upper":  conf_int[:, 1].tolist(),
                 "n_forecast":      int(n_forecast),
                 "n_train":         int(len(train)),
                 "n_test":          int(n_test),

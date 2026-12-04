@@ -23,6 +23,8 @@ Cara integrasi per modul:
   render_effect_size_card("or", odds_ratio, context="logistik")
 """
 
+from math import isfinite
+
 import streamlit as st
 
 
@@ -149,7 +151,12 @@ def interpret_effect_size(
             "sumber": "",
         }
 
-    abs_val = abs(float(value))
+    abs_val = abs(float(value)) if value is not None else float("nan")
+    if not isfinite(abs_val):
+        reason = ("Periksa apakah kedua variabel memiliki variasi dan cukup pasangan data lengkap."
+                  if es_type == "r" else "Periksa input dan penyebut pada perhitungan effect size.")
+        return {**table, "value": "—", "label": "Tidak dapat dihitung", "color": "#666",
+                "keterangan": reason}
 
     label      = "–"
     color      = "#888"

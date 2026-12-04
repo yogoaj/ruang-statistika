@@ -82,6 +82,7 @@ MENU_GROUPS = [
         "label": None,   # tanpa header — beranda & data
         "items": [
             ("Beranda",           "🏠  Beranda",                False),
+            ("Bantuan",           "📖  Bantuan",                False),
             ("Wizard",            "🧭  Wizard Analisis",        False),
             ("Upload",            "📁  Upload & Cleaning",      False),
             ("Scraping",          "🕸️  Web Scraping",           True),
@@ -488,6 +489,9 @@ with st.sidebar:
                 use_container_width=True,
             )
             if _clicked and not _nav_locked:
+                if key == "Bantuan" and st.session_state.active_menu != "Bantuan":
+                    st.session_state.help_origin = st.session_state.active_menu
+                    st.session_state.help_topic = st.session_state.active_menu
                 st.session_state.active_menu = key
 
         # Tambah sedikit spasi antar grup
@@ -1017,6 +1021,10 @@ if menu == "Beranda":
         unsafe_allow_html=True,
     )
     render_changelog()
+
+elif menu == "Bantuan":
+    from modules.bantuan import render
+    render(_ALL_MENU_ITEMS)
 
 elif menu == "Wizard":
     from modules.wizard import render

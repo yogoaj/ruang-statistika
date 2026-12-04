@@ -988,6 +988,16 @@ def _render_scraping(doc, pr, data, figs_png, fig_no, bab, ai_texts):
                    mod_key="scraping", data=data)
     return fig_no
 
+def _render_rank_test(doc, pr, data, figs_png, fig_no, bab, ai_texts):
+    name = data["uji_type"]
+    _add_heading(doc, pr, f"{bab}. {name}", level=1)
+    _style_table(doc, data["test_table"], pr, f"Tabel {bab}.1. Hasil {name}")
+    key = name.split()[0].lower()
+    if ai_texts.get(key):
+        _add_ai_narasi(doc, pr, ai_texts[key], name, key, data)
+    return fig_no
+
+
 def _render_time_series(doc, pr, data, figs_png, fig_no, bab, ai_texts):
     """Render hasil Time Series Analysis ke Word document."""
     col_name    = data.get("col_name", "Deret Waktu")
@@ -1020,7 +1030,7 @@ def _render_time_series(doc, pr, data, figs_png, fig_no, bab, ai_texts):
     _add_heading(doc, pr, f"{bab}. Time Series Analysis — {col_name}", level=1)
     _add_para(doc, pr, f"Analisis deret waktu dilakukan pada variabel {col_name} "
               f"(N = {n_obs} observasi) menggunakan metode ARIMA/SARIMA "
-              f"dari Box & Jenkins (1976).", style="body")
+              f"dari Box & Jenkins (1976).")
 
     # ── Stasioneritas ─────────────────────────────────────────────────────────
     _add_heading(doc, pr, f"{bab}.1 Uji Stasioneritas", level=2)
@@ -1031,13 +1041,8 @@ def _render_time_series(doc, pr, data, figs_png, fig_no, bab, ai_texts):
         ["KPSS", str(stat_data.get("kpss_stat", "—")), str(kpss_p),
          "Stasioner ✓" if kpss_stat_ok else "Tidak Stasioner"],
     ]
-    tbl = doc.add_table(rows=len(stat_rows), cols=4)
-    _style_table(tbl, pr)
-    for r, row in enumerate(stat_rows):
-        for c, cell in enumerate(row):
-            tbl.rows[r].cells[c].text = str(cell)
-    doc.add_paragraph()
-    _add_para(doc, pr, f"Kesimpulan: {conclusion}", style="body")
+    _style_table(doc, pd.DataFrame(stat_rows[1:], columns=stat_rows[0]), pr, "Uji stasioneritas")
+    _add_para(doc, pr, f"Kesimpulan: {conclusion}")
 
     # ── Model ─────────────────────────────────────────────────────────────────
     _add_heading(doc, pr, f"{bab}.2 Model {model_label}", level=2)
@@ -1051,28 +1056,15 @@ def _render_time_series(doc, pr, data, figs_png, fig_no, bab, ai_texts):
         ["MAPE",    f"{mape}%" if mape != "—" else "—"],
         ["Dekomposisi", str(decompose_t)],
     ]
-    tbl2 = doc.add_table(rows=len(model_rows), cols=2)
-    _style_table(tbl2, pr)
-    for r, row in enumerate(model_rows):
-        for c, cell in enumerate(row):
-            tbl2.rows[r].cells[c].text = str(cell)
-    doc.add_paragraph()
+    _style_table(doc, pd.DataFrame(model_rows[1:], columns=model_rows[0]), pr, "Ringkasan model")
 
     # ── Forecast Preview ──────────────────────────────────────────────────────
     if fc_preview:
         _add_heading(doc, pr, f"{bab}.3 Preview Forecast ({n_forecast} Periode)", level=2)
-        fc_rows = [["Periode ke-", "Forecast"]] + [
-            [str(i+1), str(round(v, 4))] for i, v in enumerate(fc_preview)
-        ]
-        tbl3 = doc.add_table(rows=len(fc_rows), cols=2)
-        _style_table(tbl3, pr)
-        for r, row in enumerate(fc_rows):
-            for c, cell in enumerate(row):
-                tbl3.rows[r].cells[c].text = str(cell)
-        doc.add_paragraph()
+        _style_table(doc, data["forecast_table"], pr, "Prakiraan")
 
     # ── AI / Fallback narasi ──────────────────────────────────────────────────
-    _add_ai_narasi(doc, pr, ai_text, "time_series", data)
+    _add_ai_narasi(doc, pr, ai_text, "Interpretasi deret waktu", "time_series", data)
 
     return fig_no
 
@@ -1100,6 +1092,10 @@ _MODULE_RENDERERS = {
     "eda":                   _render_eda,
     "cfa":                   _render_cfa,
     "scraping":              _render_scraping,
+    "wilcoxon": _render_rank_test,
+    "friedman": _render_rank_test,
+    "mcnemar": _render_rank_test,
+    "cochran": _render_rank_test,
     "time_series":           _render_time_series,
     "power_analysis":       _render_power_analysis,
 }

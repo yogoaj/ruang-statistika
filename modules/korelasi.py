@@ -39,12 +39,7 @@ def render(ctx: dict):
     if "ai_cache" not in st.session_state:
         st.session_state.ai_cache = {}
 
-    @st.cache_data(show_spinner=False)
-    def _cached_corr(_df_hash, cols_tuple):
-        # _df_hash digunakan sebagai cache key (bukan df langsung karena tidak hashable)
-        return df[list(cols_tuple)].corr()
-
-    corr = _cached_corr(hash(str(df[cols].values.tobytes())), tuple(cols))
+    corr = df[cols].corr()
 
     # =========================================================================
     # BAGIAN 1 — Heatmap Korelasi
@@ -111,6 +106,10 @@ def render(ctx: dict):
 
     if var_x != var_y:
         paired = df[[var_x, var_y]].dropna()
+        if len(paired) < 2 or paired.nunique().min() < 2:
+            st.session_state.pop("korelasi_scatter", None)
+            render_effect_size_card("r", float("nan"), show_table=False)
+            return
         r_val, p_val = stats.pearsonr(paired[var_x], paired[var_y])
         scatter_fig = plotly_scatter(paired, var_x, var_y, r_val, p_val)
         st.plotly_chart(scatter_fig, use_container_width=True)

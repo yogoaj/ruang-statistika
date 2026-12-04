@@ -11,6 +11,8 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 
+from hashlib import sha256
+from utils.dataset_state import clear_analysis
 from utils.stats_helpers import load_data, auto_clean, encode_categorical, ss_get
 
 # ── Opsi tipe variabel ────────────────────────────────────────────────────────
@@ -496,26 +498,42 @@ def render(ctx: dict):
     )
 
     if uploaded:
-        if st.session_state.get("last_uploaded_filename") != uploaded.name:
-            st.session_state.df_clean = None
-            st.session_state.report = None
-            st.session_state.last_uploaded_filename = uploaded.name
-            st.session_state.pop("var_types", None)   # reset tipe saat file baru
-            
+        digest = sha256(uploaded.getbuffer()).hexdigest()
+        delimiter = None
+        if uploaded.name.lower().endswith(".csv"):
+            separators = {"Otomatis": None, "Koma": ",", "Titik koma": ";", "Tab": "\t"}
+            choice = st.selectbox("Pemisah CSV", list(separators), key=f"separator_{digest}")
+            delimiter = separators[choice]
         with st.spinner("🔄 Memuat dan memeriksa data..."):
-            raw_df = load_data(uploaded)
+            raw_df = load_data(uploaded, delimiter)
         if raw_df is None:
-            st.error("❌ Gagal membaca file. Pastikan format CSV, Excel, SPSS (.sav), Stata (.dta), atau TXT.")
-            st.stop()
+            st.error("Periksa format berkas lalu coba lagi.")
+            return
 
-        # Pembersihan otomatis awal
-        df_clean, report = auto_clean(raw_df)
-
-        # ✅ Hanya pakai session_state jika file SAMA (sudah ada encoding sebelumnya)
-        # Cukup load session state untuk display, bukan untuk overwrite df_clean aktif
-        display_df = ss_get("df_clean") if ss_get("df_clean") is not None else df_clean
-        display_report = ss_get("report") if ss_get("report") is not None else report
-
+        remove = False
+        if raw_df.duplicated().any():
+            with st.expander("Tinjau baris identik"):
+                st.caption("Nilai sama dapat berasal dari responden berbeda. Pratinjau memuat hingga 50 baris.")
+                st.dataframe(raw_df.loc[raw_df.duplicated(keep=False)].head(50))
+                remove = st.checkbox("Hapus salinan identik saat data disimpan (pertahankan baris pertama)",
+                                     key=f"dedup_{digest}_{delimiter}")
+        revision = (digest, uploaded.name.rsplit(".", 1)[-1].lower(), delimiter, remove)
+        active = st.session_state.get("upload_revision") == revision
+        if st.session_state.get("draft_revision") != revision:
+            for key in ("upload_draft", "draft_types", "draft_mapping"):
+                st.session_state.pop(key, None)
+            st.session_state.draft_revision = revision
+        df_clean, report = auto_clean(raw_df, remove_duplicates=remove)
+        report["filename"] = uploaded.name
+        draft = st.session_state.get("upload_draft")
+        if draft is not None:
+            display_df, display_report = draft
+        elif active and ss_get("df_clean") is not None:
+            display_df, display_report = ss_get("df_clean"), ss_get("report")
+        else:
+            display_df, display_report = df_clean, report
+        if ss_get("df_clean") is not None and (not active or draft is not None):
+            st.info("Pratinjau perubahan. Klik Simpan & Gunakan Data Ini untuk mengganti data aktif.")
         c1, c2, c3, c4 = st.columns(4)
         with c1:
             st.markdown(f"""<div class="rs-metric">
@@ -537,46 +555,30 @@ def render(ctx: dict):
         with c4:
             col_dup = "#a32d2d" if report["duplicates"] > 0 else "#3b6d11"
             st.markdown(f"""<div class="rs-metric">
-                <div class="rs-metric-label">Duplikat Dihapus</div>
+                <div class="rs-metric-label">Salinan identik terdeteksi</div>
                 <div class="rs-metric-value" style="color:{col_dup}">{report['duplicates']}</div>
                 </div>""", unsafe_allow_html=True)
 
         # ─── FITUR BARU: AUTO-ENCODE KATEGORIK ───
-        if report.get("encodable_cols"):
+        if display_report.get("encodable_cols"):
             st.markdown("<br/>", unsafe_allow_html=True)
             with st.expander("🛠️ Transformasi Variabel Kategorik (Gender, Pendidikan, dll)", expanded=True):
-                st.info(f"Ditemukan kolom teks yang bisa diubah ke angka: **{', '.join(report['encodable_cols'])}**")
+                st.info(f"Ditemukan kolom teks yang bisa diubah ke angka: **{', '.join(display_report['encodable_cols'])}**")
                 
                 to_encode = st.multiselect(
                     "Pilih kolom untuk dijadikan numerik (Label Encoding):",
-                    options=report["encodable_cols"],
-                    default=report["encodable_cols"]
+                    options=display_report["encodable_cols"],
+                    default=display_report["encodable_cols"]
                 )
                 
                 if st.button("🚀 Jalankan Encoding", type="secondary"):
-                    # 1. Jalankan proses encoding
-                    encoded_df, mapping = encode_categorical(df_clean, to_encode)
-                    
-                    # 2. Update report secara lokal agar pilihan numerik bertambah
-                    for col in to_encode:
-                        if col in report["non_numeric_cols"]:
-                            report["non_numeric_cols"].remove(col)
-                        if col not in report["numeric_cols"]:
-                            report["numeric_cols"].append(col)
-                    
-                    # 3. Simpan ke session state agar permanen
-                    st.session_state.df_clean = encoded_df
-                    st.session_state.report = report
-                    st.session_state.mapping_info = mapping
-                    
-                    # 4. Tambahkan ke selected_cols secara otomatis
-                    current_selected = st.session_state.get("selected_cols", [])
-                    for col in to_encode:
-                        if col not in current_selected:
-                            current_selected.append(col)
-                    st.session_state.selected_cols = current_selected
-
-                    st.success(f"✅ Berhasil mengonversi: {', '.join(to_encode)}")
+                    encoded_df, mapping = encode_categorical(display_df, to_encode)
+                    _, encoded_report = auto_clean(encoded_df)
+                    encoded_report.update({k: report[k] for k in
+                                           ("filename", "original_rows", "duplicates", "duplicates_removed")})
+                    st.session_state.upload_draft = (encoded_df, encoded_report)
+                    st.session_state.draft_mapping = {**ss_get("draft_mapping", {}), **mapping}
+                    st.success(f"Pengkodean disiapkan untuk {', '.join(mapping)}.")
                     st.rerun()
 
         st.markdown("<br/>", unsafe_allow_html=True)
@@ -593,7 +595,7 @@ def render(ctx: dict):
             )
 
             # Gabungkan: var_types tersimpan (prioritas) + auto-detect (fallback)
-            _saved_types   = st.session_state.get("var_types", {})
+            _saved_types   = st.session_state.get("draft_types", ss_get("var_types", {}) if active else {})
             _auto_types    = _auto_detect_var_types(display_df, display_report)
             _current_types = {
                 col: _saved_types.get(col, _auto_types.get(col, "Numerik Kontinu"))
@@ -620,7 +622,7 @@ def render(ctx: dict):
                 },
                 hide_index=True,
                 use_container_width=True,
-                key="var_type_editor",
+                key=f"var_type_editor_{revision}_{tuple(display_df.dtypes.astype(str))}",
             )
 
             if st.button(
@@ -629,38 +631,23 @@ def render(ctx: dict):
                 type="secondary",
             ):
                 _new_var_types = dict(zip(_edited["Kolom"], _edited["Tipe Variabel"]))
-                st.session_state["var_types"] = _new_var_types
-
-                # Update report hanya jika data sudah di-save (hindari konflik)
-                if st.session_state.get("report") is not None:
-                    _rep = st.session_state["report"].copy()
-                    _rep["numeric_cols"] = [
-                        c for c in display_df.columns
-                        if _new_var_types.get(c) in _NUMERIC_TYPES
+                st.session_state.draft_types = _new_var_types
+                if active and draft is None:
+                    st.session_state.var_types = _new_var_types
+                    numeric = [c for c in display_df.select_dtypes(include="number").columns
+                               if _new_var_types.get(c) in _NUMERIC_TYPES]
+                    st.session_state.report = {**display_report, "numeric_cols": numeric,
+                                               "non_numeric_cols": [c for c in display_df if c not in numeric]}
+                    st.session_state.selected_cols = [
+                        c for c in ss_get("selected_cols", []) if _new_var_types.get(c) in _NUMERIC_TYPES
                     ]
-                    _rep["non_numeric_cols"] = [
-                        c for c in display_df.columns
-                        if _new_var_types.get(c) not in _NUMERIC_TYPES
-                    ]
-                    st.session_state["report"] = _rep
-
-                    # Sesuaikan selected_cols — hapus kolom non-analitik
-                    _sel = [
-                        c for c in st.session_state.get("selected_cols", [])
-                        if _new_var_types.get(c) in _NUMERIC_TYPES
-                    ]
-                    st.session_state["selected_cols"] = _sel
-
-                st.success(
-                    f"✅ Tipe variabel diterapkan untuk {len(_new_var_types)} kolom."
-                )
                 st.rerun()
 
         st.markdown("<br/>", unsafe_allow_html=True)
 
         tab1, tab2 = st.tabs(["📋 Preview Data", "🔧 Detail Cleaning"])
         with tab1:
-            st.markdown(f"**{len(df_clean)} baris × {len(df_clean.columns)} kolom**")
+            st.markdown(f"**{len(display_df)} baris × {len(display_df.columns)} kolom**")
             st.dataframe(display_df.head(30), use_container_width=True, height=300)
         with tab2:
             if report["missing_per_col"]:
@@ -683,10 +670,24 @@ def render(ctx: dict):
             )
 
         if st.button("✅ Simpan & Gunakan Data Ini", type="primary"):
-            # Pakai display_df & display_report agar hasil encoding ikut tersimpan
-            st.session_state.df_clean  = display_df
-            st.session_state.report    = display_report
-            st.session_state.ai_cache  = {}
+            types = st.session_state.get("draft_types", ss_get("var_types", {}) if active else {})
+            if not active or draft is not None:
+                clear_analysis(st.session_state)
+                st.session_state.pop("mapping_info", None)
+            if "draft_mapping" in st.session_state:
+                st.session_state.mapping_info = st.session_state.pop("draft_mapping")
+            if types:
+                numeric = [c for c in display_df.select_dtypes(include="number").columns
+                           if types.get(c) in _NUMERIC_TYPES]
+                display_report = {**display_report, "numeric_cols": numeric,
+                                  "non_numeric_cols": [c for c in display_df if c not in numeric]}
+            st.session_state.df_clean = display_df
+            st.session_state.report = display_report
+            st.session_state.var_types = types
+            st.session_state.upload_revision = revision
+            st.session_state.last_uploaded_filename = uploaded.name
+            st.session_state.pop("upload_draft", None)
+            st.session_state.pop("draft_types", None)
 
             # Tentukan selected_cols: hormati var_types jika sudah diset,
             # fallback ke perilaku lama (numeric_cols[:10]) agar backward compat
@@ -703,12 +704,13 @@ def render(ctx: dict):
             st.success("✅ Data siap dianalisis! Lanjutkan ke modul berikutnya.")
 
         # Menampilkan pilihan kolom jika data sudah tersimpan
-        if ss_get("df_clean") is not None:
+        if st.session_state.get("upload_revision") == revision and "upload_draft" not in st.session_state:
             st.markdown("---")
             st.markdown("**🎯 Pilih Kolom untuk Analisis:**")
             selected = st.multiselect(
                 "Kolom numerik yang akan dianalisis",
                 options=display_report["numeric_cols"],
+                key=f"analysis_columns_{revision}",
                 default=[c for c in ss_get("selected_cols", []) if c in display_report["numeric_cols"]],
             )
             st.session_state.selected_cols = selected

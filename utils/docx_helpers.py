@@ -441,7 +441,7 @@ def generate_markdown_report(
         sec_title = _MD_LABELS.get(mod_key, info.get("label", mod_key))
         lines += ["", f"## {bab}. {sec_title}",""]
         for data_key, label in [
-            ("coef_table","Koefisien"),("anova_table","Tabel ANOVA"),
+            ("test_table","Hasil uji"), ("forecast_table","Prakiraan"), ("coef_table","Koefisien"),("anova_table","Tabel ANOVA"),
             ("posthoc_table","Post-hoc"),("path_table","Koefisien Jalur"),
             ("fit_indices","Indeks Kecocokan"),("loadings","Factor Loadings"),
             ("path_estimates","Estimasi Jalur"),("outlier_table","Daftar Outlier"),

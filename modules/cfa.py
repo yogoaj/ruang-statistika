@@ -95,25 +95,7 @@ def render(ctx: dict):
 def _render_cfa_ui(df, cols, ai_enabled, api_key, ai_provider):
 
     # ── Narasi panduan ───────────────────────────────────────────────────
-    with st.expander("📖 Panduan CFA & Kriteria Evaluasi", expanded=False):
-        st.markdown("""
-**Alur CFA:**
-1. Tentukan jumlah konstruk laten dan beri nama
-2. Pilih indikator (≥ 2 per konstruk, idealnya ≥ 3)
-3. Jalankan model → evaluasi loadings, fit indices, AVE/CR, HTMT
-4. Modifikasi model jika diperlukan (lihat Modification Indices)
-
-| Kriteria | Nilai Ideal | Sumber |
-|---|---|---|
-| Factor Loading (λ) | ≥ 0.50 (min), ≥ 0.70 (ideal) | Hair et al. (2010) |
-| AVE | ≥ 0.50 | Fornell & Larcker (1981) |
-| CR (Composite Reliability) | ≥ 0.70 | Hair et al. (2010) |
-| HTMT | < 0.90 (konservatif: < 0.85) | Henseler et al. (2015) |
-| CFI / TLI | ≥ 0.90 (good: ≥ 0.95) | Hu & Bentler (1999) |
-| RMSEA | ≤ 0.08 (good: ≤ 0.05) | Browne & Cudeck (1993) |
-| SRMR | ≤ 0.08 | Hu & Bentler (1999) |
-| χ²/df | ≤ 3.0 (good: ≤ 2.0) | Carmines & McIver (1981) |
-        """)
+    render_guide()
 
     st.markdown("---")
     st.markdown("### ⚙️ Spesifikasi Model CFA")
@@ -1174,3 +1156,25 @@ def _calc_fit_indices(sem_model) -> pd.DataFrame:
     # Hapus baris yang semuanya N/A dan tidak memberikan info
     rows = [r for r in rows if r["Nilai"] != "N/A" or r["Status"] != "–"]
     return pd.DataFrame(rows)
+
+
+def render_guide():
+    with st.expander("📖 Panduan CFA & Kriteria Evaluasi", expanded=False):
+        st.markdown("""
+**Alur CFA:**
+1. Tentukan jumlah konstruk laten dan beri nama
+2. Pilih indikator (≥ 2 per konstruk, idealnya ≥ 3)
+3. Jalankan model → evaluasi loadings, fit indices, AVE/CR, HTMT
+4. Modifikasi model jika diperlukan (lihat Modification Indices)
+
+| Kriteria | Nilai Ideal | Sumber |
+|---|---|---|
+| Factor Loading (λ) | ≥ 0.50 (min), ≥ 0.70 (ideal) | Hair et al. (2010) |
+| AVE | ≥ 0.50 | Fornell & Larcker (1981) |
+| CR (Composite Reliability) | ≥ 0.70 | Hair et al. (2010) |
+| HTMT | < 0.90 (konservatif: < 0.85) | Henseler et al. (2015) |
+| CFI / TLI | ≥ 0.90 (good: ≥ 0.95) | Hu & Bentler (1999) |
+| RMSEA | ≤ 0.08 (good: ≤ 0.05) | Browne & Cudeck (1993) |
+| SRMR | ≤ 0.08 | Hu & Bentler (1999) |
+| χ²/df | ≤ 3.0 (good: ≤ 2.0) | Carmines & McIver (1981) |
+        """)
