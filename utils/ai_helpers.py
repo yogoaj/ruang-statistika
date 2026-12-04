@@ -55,6 +55,7 @@ Changelog v4.1:
 """
 
 import json
+import re
 import time
 import requests
 import pandas as pd
@@ -235,6 +236,75 @@ PROVIDER_KEY_INFO = {
 # Core dispatcher
 # ─────────────────────────────────────────────────────────────────────────────
 
+_PROVIDER_NAMES = {label.split(" — ")[0] for label in ALL_PROVIDERS}
+
+
+def _groq_chat_ids(models):
+    # The endpoint also serves speech, moderation and tool-system models.
+    return [m["id"] for m in models if m.get("active", True)
+            and isinstance(m.get("id"), str)
+            and any(family in m["id"].lower() for family in ("gpt-oss", "llama", "qwen", "gemma", "mixtral"))
+            and not any(tag in m["id"].lower() for tag in ("guard", "safety", "safeguard", "embed", "whisper", "tts"))]
+
+
+def _call_automatic(prompt, system, key, provider):
+    if provider == "🌐 OpenRouter":
+        return _call_openrouter(prompt, system, key, "openrouter/free")
+    if provider == "✨ Gemini":
+        return _call_gemini(prompt, system, key)
+    if provider == "🌊 Mistral AI":
+        return _call_mistral(prompt, system, key, "mistral-small-latest")
+
+    headers = {"Authorization": f"Bearer {key}"}
+    try:
+        if provider == "⚡ Groq":
+            resp = requests.get("https://api.groq.com/openai/v1/models", headers=headers, timeout=12)
+            resp.raise_for_status()
+            ids = _groq_chat_ids(resp.json()["data"])
+            model = next((m for m in GROQ_MODELS.values() if m in ids), next(iter(ids), None))
+            call = _call_groq
+        elif provider == "🔗 Cohere":
+            resp = requests.get("https://api.cohere.com/v1/models", headers=headers,
+                                params={"endpoint": "chat", "default_only": "true"}, timeout=12)
+            resp.raise_for_status()
+            model = next((m["name"] for m in resp.json()["models"]
+                          if m.get("name") and not m.get("is_deprecated")), None)
+            call = _call_cohere
+        elif provider == "🤗 HuggingFace":
+            resp = requests.get("https://router.huggingface.co/v1/models", timeout=12)
+            resp.raise_for_status()
+            model = next((m["id"] for m in resp.json()["data"] if m.get("id")
+                          and "text" in m.get("architecture", {}).get("input_modalities", [])
+                          and "text" in m.get("architecture", {}).get("output_modalities", [])
+                          and any(p.get("status") == "live" for p in m.get("providers", []))), None)
+            call = _call_huggingface
+        elif provider == "🤖 Claude":
+            resp = requests.get("https://api.anthropic.com/v1/models",
+                                headers={"x-api-key": key, "anthropic-version": "2023-06-01"}, timeout=12)
+            resp.raise_for_status()
+            model = next((m["id"] for m in resp.json()["data"] if "haiku" in m.get("id", "")), None)
+            call = _call_claude
+        else:  # OpenAI: stay within the small general-purpose chat family.
+            resp = requests.get("https://api.openai.com/v1/models", headers=headers, timeout=12)
+            resp.raise_for_status()
+            ids = [m["id"] for m in resp.json()["data"]
+                   if re.fullmatch(r"gpt-[0-9]+(?:[.][0-9]+)*o?-mini", m.get("id", ""))]
+            model = OPENAI_MINI if OPENAI_MINI in ids else next(iter(sorted(ids)), None)
+            call = _call_openai
+    except requests.HTTPError as exc:
+        status = exc.response.status_code
+        if status in (401, 403):
+            return f"❌ {provider} menolak akses katalog model. Periksa API key dan izin akun."
+        if status == 429:
+            return f"⚠️ Batas permintaan {provider} tercapai. Coba lagi nanti."
+        return f"⚠️ Katalog model {provider} gagal dimuat (HTTP {status}). Coba lagi atau pilih model sendiri."
+    except (requests.RequestException, KeyError, ValueError, TypeError):
+        return f"⚠️ Katalog model {provider} belum dapat dibaca. Coba lagi atau pilih model sendiri."
+    if not model:
+        return f"⚠️ Model chat yang sesuai belum tersedia di {provider}. Anda dapat memilih model sendiri."
+    return call(prompt, system, key, model)
+
+
 def call_ai_api(
     prompt: str,
     system: str = "",
@@ -252,6 +322,9 @@ def call_ai_api(
         return "❌ API Key tidak tersedia. Masukkan API Key di sidebar."
 
     _system = system if (system and system.strip()) else ACADEMIC_SYSTEM_PROMPT
+
+    if provider in _PROVIDER_NAMES:
+        return _call_automatic(prompt, _system, api_key, provider)
 
     if _is_custom:
         # Format encoding dari sidebar: "🧩 Custom · <model_id> · <base_url>"
@@ -328,7 +401,6 @@ def call_ai_api(
 # ─────────────────────────────────────────────────────────────────────────────
 
 _LIVE_MODEL_CACHE_TTL = 3600  # detik — cache in-memory 1 jam per proses
-_groq_models_cache    = {"ts": 0.0, "ids": []}
 _openrouter_models_cache = {"ts": 0.0, "data": []}
 
 
@@ -348,10 +420,7 @@ def _is_model_not_found_error(resp) -> bool:
 
 
 def _fetch_groq_live_models(api_key: str) -> list:
-    """Ambil daftar model aktif dari Groq (GET /v1/models), dengan cache 1 jam."""
-    now = time.time()
-    if _groq_models_cache["ids"] and (now - _groq_models_cache["ts"] < _LIVE_MODEL_CACHE_TTL):
-        return _groq_models_cache["ids"]
+    """Read chat models for the current Groq account."""
     try:
         resp = requests.get(
             "https://api.groq.com/openai/v1/models",
@@ -359,9 +428,7 @@ def _fetch_groq_live_models(api_key: str) -> list:
             timeout=15,
         )
         if resp.status_code == 200:
-            ids = [m.get("id", "") for m in resp.json().get("data", []) if m.get("id")]
-            _groq_models_cache["ids"], _groq_models_cache["ts"] = ids, now
-            return ids
+            return _groq_chat_ids(resp.json().get("data", []))
     except Exception:
         pass
     return []
@@ -485,7 +552,7 @@ def _call_openai(prompt: str, system: str, api_key: str, model_id: str = None) -
         }
         payload = {
             "model": model_id,
-            "max_tokens": 2500,
+            "max_completion_tokens": 2500,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user",   "content": prompt},
@@ -516,9 +583,9 @@ def _call_gemini(prompt: str, system: str, api_key: str) -> str:
         model_name = GEMINI_MODEL
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model_name}:generateContent?key={api_key}"
+            f"{model_name}:generateContent"
         )
-        resp = requests.post(url, json=payload, timeout=60)
+        resp = requests.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=60)
         if resp.status_code == 200:
             result = resp.json()
             if "candidates" in result and result["candidates"][0].get("content"):
@@ -633,8 +700,8 @@ def _call_cohere(prompt: str, system: str, api_key: str, model_id: str) -> str:
             "model": model_id,
             "max_tokens": 2500,
             "temperature": 0.7,
-            "system": system,
             "messages": [
+                {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
         }

@@ -298,18 +298,19 @@ Jangan isi `redirect_to` di kode — biarkan Supabase memakai callback URL defau
 
 ## Konfigurasi AI Provider
 
-AI provider dikonfigurasi oleh masing-masing user dari sidebar aplikasi (input API key). Tidak ada AI key yang disimpan di server.
+Pilih penyedia di sidebar dan masukkan API key milik Anda. Pemilihan model otomatis berlangsung saat pengguna meminta interpretasi atau mengirim pertanyaan. Pilihan model manual tetap tersedia. Untuk endpoint custom, isi juga URL dan ID model yang disediakan pengelola endpoint.
 
-| Provider | Model | Gratis? | Cara Dapat Key |
-|---|---|---|---|
-| Claude (Anthropic) | Claude Sonnet 4, Claude Haiku | Berbayar | [console.anthropic.com](https://console.anthropic.com) |
-| GPT-4o (OpenAI) | GPT-4o, GPT-4o Mini | Berbayar | [platform.openai.com](https://platform.openai.com) |
-| Gemini (Google) | Gemini 2.0 Flash | **Gratis** (terbatas) | [aistudio.google.com](https://aistudio.google.com) |
-| Groq | Llama 3.3 70B, Mixtral 8x7B, Gemma2 9B | **Gratis** | [console.groq.com](https://console.groq.com) | <!-- TODO: verifikasi model aktif di ai_helpers.py --> |
-| OpenRouter | Llama 4 Scout, DeepSeek R1, Gemma 3 27B | **Gratis** (model tertentu) | [openrouter.ai](https://openrouter.ai) |
-| HuggingFace | Qwen 2.5 72B, Phi-3.5 | **Gratis** | [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) |
-| Mistral AI | Nemo, Mixtral 8x7B | Trial gratis | [console.mistral.ai](https://console.mistral.ai) |
-| Cohere | Command-R, Command-R+ | Trial gratis | [dashboard.cohere.com](https://dashboard.cohere.com) |
+| Penyedia | Jalur otomatis |
+|---|---|
+| Groq | Model chat dari katalog akun |
+| Gemini | Alias Flash |
+| OpenRouter | Router model gratis |
+| HuggingFace | Model teks yang sedang dilayani, sesuai kredit dan pengaturan tagihan akun |
+| Mistral AI | Alias Small |
+| Cohere | Model chat bawaan dari katalog |
+| Anthropic | Model keluarga Haiku dari katalog akun |
+| OpenAI | Model chat keluarga mini dari katalog akun |
+
 
 ---
 

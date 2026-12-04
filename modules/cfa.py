@@ -814,7 +814,7 @@ def _render_ai_section(result, api_key, ai_provider):
     if st.button("🤖 Generate Interpretasi CFA dengan AI", type="secondary"):
         prompt = _build_ai_prompt(result)
         with st.spinner("🤖 AI menyusun interpretasi akademis…"):
-            ai_text = call_ai_api(prompt, api_key, ai_provider)
+            ai_text = call_ai_api(prompt, api_key=api_key, provider=ai_provider)
 
         if "ai_cache" not in st.session_state:
             st.session_state.ai_cache = {}

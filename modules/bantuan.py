@@ -4,6 +4,8 @@ from pathlib import Path
 
 import streamlit as st
 
+from utils.links import PRACTICE_ZIP
+
 
 def render(menu_items):
     guides = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
@@ -35,8 +37,7 @@ def render(menu_items):
     elif key == "Power Analysis":
         from modules.power_analysis import _effect_size_help
         _effect_size_help()
-    st.link_button("Unduh data latihan gratis",
-                   "https://ruangstatistika.pages.dev/unduhan/Data_Latihan_Ruang_Statistika.zip")
+    st.link_button("Unduh data latihan gratis", PRACTICE_ZIP)
     st.caption("Ekstrak ZIP dan buka Mulai_di_sini.html. Gunakan sesi browser terpisah untuk latihan bila data penelitian sedang terbuka.")
     if requires_pro:
         st.caption("Panduan dapat dibaca dengan akun Free. Analisis ini memerlukan PRO.")

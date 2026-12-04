@@ -332,7 +332,7 @@ def _ai_interpret_klaster(
         "4. Rekomendasikan tindak lanjut analisis atau strategi per segmen.\n"
         "Tulis dalam Bahasa Indonesia akademis, format paragraf mengalir, tanpa bullet points."
     )
-    return call_ai_api(prompt, api_key, ai_provider)
+    return call_ai_api(prompt, api_key=api_key, provider=ai_provider)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

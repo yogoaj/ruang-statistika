@@ -18,6 +18,8 @@ from utils.styles import (
     render_cta_wizard, render_changelog,
 )
 
+from utils.links import FOOTER_LINKS, PRACTICE_ZIP
+
 warnings.filterwarnings("ignore")
 
 # ── Supabase: tangkap Google callback + restore session ──────────────────────
@@ -277,46 +279,15 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    # ── Bangun dropdown dengan separator ──────────────────────────────────────
-    # Kelompok berdasarkan prefix provider
-    _separator_before = {
-        "🌊 Mistral AI — Nemo":   "── 🟡 Trial Gratis ────────────",
-        "🤖 Claude — Sonnet 4":   "── 💳 Berbayar ─────────────────",
-    }
-
-    # Opsi "provider apa saja" — endpoint custom yang kompatibel format OpenAI
-    # chat/completions (Together AI, Fireworks, DeepInfra, Perplexity, vLLM/Ollama
-    # self-hosted, dsb). Ini membuat daftar provider tidak lagi tertutup/hardcoded:
-    # user bisa memasukkan AI apa pun tanpa perlu ALL_PROVIDERS diubah dulu.
     CUSTOM_PROVIDER_LABEL = "🧩 Provider Lain (Custom / OpenAI-Compatible)"
-
-    provider_display = []
-    for p in ALL_PROVIDERS:
-        if p in _separator_before:
-            provider_display.append(_separator_before[p])
-        provider_display.append(p)
-    # Tambah separator di awal untuk grup Gratis
-    provider_display.insert(0, "── ✅ Gratis ────────────────────")
-    # Tambah grup "Lainnya" di akhir untuk opsi custom
-    provider_display.append("── 🧩 Lainnya ───────────────────")
-    provider_display.append(CUSTOM_PROVIDER_LABEL)
-
-    ai_provider_raw = st.selectbox(
-        "Pilih Provider AI",
-        provider_display,
-        help=(
-            "Groq, Gemini, OpenRouter & HuggingFace GRATIS · Mistral & Cohere Trial "
-            "Gratis · atau pilih 'Provider Lain' untuk memasukkan endpoint AI apa saja"
-        ),
+    provider_names = list(dict.fromkeys(label.split(" — ")[0] for label in ALL_PROVIDERS))
+    selected_provider = st.selectbox(
+        "Pilih Provider AI", [*provider_names, CUSTOM_PROVIDER_LABEL],
+        help="Pilih layanan yang menerbitkan API key Anda. Model dipilih otomatis saat AI digunakan.",
     )
-
-    # Jika user pilih separator (baris pemisah), default ke provider pertama
-    ai_provider = (
-        ai_provider_raw if not ai_provider_raw.startswith("──")
-        else ALL_PROVIDERS[0]
-    )
-
-    is_custom_provider = (ai_provider == CUSTOM_PROVIDER_LABEL)
+    is_custom_provider = selected_provider == CUSTOM_PROVIDER_LABEL
+    ai_provider = selected_provider
+    manual_model = False
 
     ai_base_url = ""
     ai_model_id = ""
@@ -346,7 +317,16 @@ with st.sidebar:
         if ai_base_url.strip() and ai_model_id.strip():
             ai_provider = f"🧩 Custom · {ai_model_id.strip()} · {ai_base_url.strip()}"
     else:
-        key_label, key_url = PROVIDER_KEY_INFO.get(ai_provider, ("API Key", ""))
+        models = [label for label in ALL_PROVIDERS if label.split(" — ")[0] == selected_provider]
+        key_label, key_url = PROVIDER_KEY_INFO[models[0]]
+        if "HuggingFace" in selected_provider:
+            key_label = "HuggingFace Token"
+        manual_model = st.checkbox("Pilih model sendiri", key=f"manual_{selected_provider}",
+                                   help="Opsional. Biarkan kosong untuk pemilihan otomatis.")
+        if manual_model:
+            ai_provider = st.selectbox("Model", models, format_func=lambda value: value.split(" — ")[1])
+        else:
+            st.caption("Model otomatis · mengikuti layanan yang dipilih.")
 
     # ── Badge status provider ─────────────────────────────────────────────────
     if not is_custom_provider:
@@ -357,7 +337,9 @@ with st.sidebar:
             (k for k in TRIAL_PROVIDER_KEYS if k in ai_provider), None
         )
 
-        if _prov_keyword:
+        if "HuggingFace" in selected_provider:
+            st.caption("Pemakaian mengikuti kredit dan pengaturan tagihan akun Hugging Face.")
+        elif _prov_keyword:
             st.markdown(
                 "<div style='margin:4px 0 8px;'><span style='background:rgba(16,185,129,.15);"
                 "border:1px solid rgba(16,185,129,.3);color:#6EE7B7;padding:2px 10px;"
@@ -388,7 +370,7 @@ with st.sidebar:
     _is_groq_provider       = (not is_custom_provider) and ("Groq" in ai_provider)
     _is_openrouter_provider = (not is_custom_provider) and ("OpenRouter" in ai_provider)
 
-    if (_is_groq_provider or _is_openrouter_provider) and anthropic_api_key:
+    if manual_model and (_is_groq_provider or _is_openrouter_provider) and anthropic_api_key:
         from utils.ai_helpers import list_groq_models, list_openrouter_free_models
 
         _live_kind      = "groq" if _is_groq_provider else "openrouter"
@@ -405,19 +387,10 @@ with st.sidebar:
         )
 
         if _live_toggle:
-            _refresh_clicked = st.button(
-                "↻ Muat ulang daftar model", key=f"refresh_{_live_cache_key}"
-            )
-            if _live_cache_key not in st.session_state or _refresh_clicked:
-                with st.spinner("Mengambil daftar model aktif..."):
-                    if _is_groq_provider:
-                        st.session_state[_live_cache_key] = list_groq_models(anthropic_api_key)
-                    else:
-                        st.session_state[_live_cache_key] = [
-                            m["id"] for m in list_openrouter_free_models()
-                        ]
-
-            _live_ids = st.session_state.get(_live_cache_key, [])
+            if _is_groq_provider:
+                _live_ids = list_groq_models(anthropic_api_key)
+            else:
+                _live_ids = [m["id"] for m in list_openrouter_free_models()]
             if _live_ids:
                 _picked_model = st.selectbox(
                     "Model aktif saat ini",
@@ -437,11 +410,7 @@ with st.sidebar:
     )
 
     if ai_enabled:
-        if is_custom_provider:
-            st.success(f"🤖 Custom · {ai_model_id} Aktif")
-        else:
-            provider_short = ai_provider.split("—")[1].strip() if "—" in ai_provider else ai_provider
-            st.success(f"🤖 {provider_short} Aktif")
+        st.caption("API key siap digunakan saat Anda menjalankan fitur AI.")
     else:
         if is_custom_provider and anthropic_api_key and not (ai_base_url.strip() and ai_model_id.strip()):
             st.warning("Lengkapi Base URL dan Nama Model untuk mengaktifkan provider custom.")
@@ -522,7 +491,7 @@ with st.sidebar:
     st.markdown("---")
     st.markdown(
         "<div class='rs-footer' style='margin-top:1rem;padding-top:.75rem;font-size:.68rem;'>"
-        "<a href='https://yogoaj.github.io/#aplikasi' target='_blank'>Ruang Statistika</a>"
+        f"{FOOTER_LINKS}"
         "<br/>© 2026 v4.8</div>",
         unsafe_allow_html=True,
     )
@@ -985,10 +954,11 @@ if menu == "Beranda":
                     st.rerun()
                 st.markdown('</div>', unsafe_allow_html=True)
 
-        st.markdown("""
+        st.markdown(f"""
         <div class="signin-page-footer">
             © 2026 Ruang Statistika v4.8 ·
-            <a href="https://lynk.id/ruangstatistika" target="_blank">lynk.id/ruangstatistika</a>
+            {FOOTER_LINKS}<br/>
+            <a href="{PRACTICE_ZIP}">Unduh data latihan gratis</a>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1002,6 +972,9 @@ if menu == "Beranda":
     render_metrics_row()
 
     st.markdown("<br/>", unsafe_allow_html=True)
+    st.link_button("Unduh data latihan gratis", PRACTICE_ZIP)
+    st.caption("Tiga CSV sintetis, contoh teks, model SEM, dan panduan 30 menu. "
+               "Ekstrak ZIP, buka Mulai_di_sini.html, lalu pilih contoh melalui Upload & Cleaning.")
     render_steps_grid()
     st.markdown("<br/>", unsafe_allow_html=True)
 
@@ -1190,9 +1163,9 @@ elif menu == "Laporan":
 # ══════════════════════════════════════════════════════════════════════════════
 
 st.markdown(
-    '''<div class="rs-footer">
+    f'''<div class="rs-footer">
     📊 <b>Ruang Statistika</b> v4.8 &middot; AI-Powered Research &amp; Stats Reporting<br/>
-    <a href="https://yogoaj.github.io/#aplikasi" target="_blank">ruangstatistika.app</a>
+    {FOOTER_LINKS}
     &nbsp;&middot;&nbsp; &copy; 2026 Ruang Statistika
     &nbsp;&middot;&nbsp; Python &middot; Streamlit &middot; Claude AI
     </div>''',
