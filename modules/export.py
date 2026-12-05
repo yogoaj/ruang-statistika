@@ -514,7 +514,7 @@ def render(ctx: dict):
                     unsafe_allow_html=True,
                 )
 
-    inc_desc  = st.checkbox("📊 Statistik Deskriptif + Uji Normalitas", value=True)
+    inc_desc  = st.checkbox("📊 Statistik Deskriptif + Uji Normalitas", value=True, key="report_include_desc")
     show_val = not data_type.startswith("Data Sekunder")
     inc_val   = st.checkbox(
         "✅ Validitas & Reliabilitas",
@@ -525,7 +525,7 @@ def render(ctx: dict):
     if not show_val:
         st.caption("ℹ️ Uji validitas/reliabilitas dinonaktifkan untuk data sekunder.")
 
-    inc_corr = st.checkbox("🔗 Analisis Korelasi + Heatmap", value=len(cols) >= 2)
+    inc_corr = st.checkbox("🔗 Analisis Korelasi + Heatmap", value=len(cols) >= 2, key="report_include_corr")
 
     # ── Modul lanjutan ────────────────────────────────────────────────────
     st.markdown("**Modul analisis lanjutan (dari sesi aktif):**")
@@ -558,7 +558,7 @@ def render(ctx: dict):
             with cols_cb[i % 2]:
                 module_checkboxes[mod_key] = st.checkbox(
                     f"{icon} {info['label']}",
-                    value=True,
+                    value=True, key=f"report_include_{mod_key}",
                     help=f"Hasil dari modul {info['label']} di sesi ini"
                 )
     else:
@@ -605,6 +605,9 @@ def render(ctx: dict):
     )
 
     st.markdown("---")
+
+    if not is_pro:
+        st.caption("Kuota Free 1 laporan per hari terpakai saat dokumen berhasil dibuat.")
 
     if st.button("🚀 Generate & Unduh Laporan", type="primary", use_container_width=True):
         with st.spinner("⏳ Menyusun laporan… Mohon tunggu."):

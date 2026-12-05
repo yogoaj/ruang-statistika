@@ -17,6 +17,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
@@ -781,3 +782,4 @@ def render(ctx: dict):
             "n_forecast":      model_res.get("n_forecast", 0),
             "ai_text":         ss_get("ai_cache", {}).get("time_series", ""),
         }
+        offer_word_report("time_series")

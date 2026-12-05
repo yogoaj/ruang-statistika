@@ -19,6 +19,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
 import streamlit as st
+from utils.report_link import offer_word_report
 from scipy import stats
 
 from utils.stats_helpers import require_data, require_cols, ss_get
@@ -169,6 +170,7 @@ def _tab_wilcoxon(df: pd.DataFrame, cols: list[str], alpha: float,
         "signifikan":  p_val < alpha,
         "alpha":       alpha,
     }
+    offer_word_report("wilcoxon")
 
     # ── Metrik ──────────────────────────────────────────────────────────────
     m1, m2, m3, m4, m5 = st.columns(5)
@@ -294,6 +296,7 @@ def _tab_friedman(df: pd.DataFrame, cols: list[str], alpha: float,
         "alpha":       alpha,
         "k":           k, "n": n,
     }
+    offer_word_report("friedman")
 
     # ── Metrik ──────────────────────────────────────────────────────────────
     m1, m2, m3, m4, m5 = st.columns(5)
@@ -503,6 +506,7 @@ Berikan interpretasi Bahasa Indonesia (2 paragraf akademis) mencakup:
         "signifikan": p_val < alpha,
         "alpha":      alpha,
     }
+    offer_word_report("mcnemar")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -652,6 +656,7 @@ Interpretasi dalam Bahasa Indonesia (2 paragraf akademis):
         "signifikan": p_val < alpha,
         "alpha":      alpha,
     }
+    offer_word_report("cochran")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

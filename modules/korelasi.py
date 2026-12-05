@@ -4,6 +4,7 @@ Ruang Statistika v4.0
 """
 
 import streamlit as st
+from utils.report_link import offer_word_report
 from scipy import stats
 
 from utils.stats_helpers import require_data, require_cols, narrate_correlation, ss_get
@@ -52,6 +53,7 @@ def render(ctx: dict):
         unsafe_allow_html=True,
     )
 
+    offer_word_report("corr")
     if ai_enabled:
         if st.button("🤖 Interpretasi Heatmap dengan AI", key="ai_heatmap_btn"):
             with st.spinner("🤖 AI sedang membaca pola heatmap..."):

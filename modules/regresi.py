@@ -17,6 +17,7 @@ import io
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.graph_objects as go
 from scipy import stats
 
@@ -161,6 +162,7 @@ def render(ctx: dict):
 
     st.markdown("#### Koefisien Regresi")
     st.dataframe(coeff_df, use_container_width=True, hide_index=True)
+    offer_word_report("regresi")
 
     f2 = compute_cohens_f2(r2)
     render_effect_size_card("f2", f2)

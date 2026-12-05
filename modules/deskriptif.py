@@ -4,6 +4,7 @@ Ruang Statistika v4.0
 """
 
 import streamlit as st
+from utils.report_link import offer_word_report
 
 from utils.stats_helpers import (
     require_data, require_cols,
@@ -57,6 +58,7 @@ def render(ctx: dict):
         unsafe_allow_html=True,
     )
 
+    offer_word_report("desc")
     if ai_enabled:
         if st.button("🤖 Interpretasi Deskriptif dengan AI", key="ai_desc_btn"):
             with st.spinner("🤖 AI sedang menganalisis data..."):

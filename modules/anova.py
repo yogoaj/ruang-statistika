@@ -16,6 +16,7 @@ import io
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats
@@ -212,6 +213,7 @@ def render(ctx: dict):
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
 
+    offer_word_report("anova")
     # ── Fitur Pro ─────────────────────────────────────────────────────────────
     st.markdown("---")
     if not is_pro:

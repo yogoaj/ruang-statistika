@@ -9,6 +9,7 @@ Tab 2 — Uji Non-Parametrik Lengkap (Wilcoxon, Friedman, McNemar, Cochran Q, Ko
 
 import numpy as np
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.graph_objects as go
 from scipy import stats
 
@@ -188,6 +189,7 @@ def render(ctx: dict):
                                    template="plotly_white", height=350,
                                    margin=dict(l=20, r=20, t=50, b=20))
             st.plotly_chart(fig_vio, use_container_width=True)
+        offer_word_report("uji_beda")
 
         # ── AI ───────────────────────────────────────────────────────────────
         if ai_enabled:

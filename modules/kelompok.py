@@ -4,6 +4,7 @@ Ruang Statistika v4.0
 """
 
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.express as px
 from scipy import stats
 
@@ -121,6 +122,7 @@ def render(ctx: dict):
         "group_data":  group_data_export,
     }
     st.session_state["kelompok_result"] = kelompok_data
+    offer_word_report("kelompok")
 
     # ── AI Interpretasi ──────────────────────────────────────────────────────
     if ai_enabled:

@@ -5,6 +5,7 @@ Ruang Statistika v4.0
 
 import numpy as np
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.graph_objects as go
 from scipy import stats
 
@@ -166,6 +167,7 @@ def render(ctx: dict):
         "total_outliers": int(len(outliers)),
         "pct_outliers":  round(len(outliers) / len(s) * 100, 2) if len(s) > 0 else 0,
     }
+    offer_word_report("outlier")
 
     # ── AI Interpretasi ──────────────────────────────────────────────────────
     st.markdown("---")

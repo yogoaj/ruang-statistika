@@ -17,6 +17,7 @@ import io
 import numpy as np
 import pandas as pd
 import streamlit as st
+from utils.report_link import offer_word_report
 import plotly.graph_objects as go
 
 from utils.stats_helpers import require_data, require_cols, ss_get
@@ -222,6 +223,7 @@ def _display_results(res, dep_var, indep_vars, alpha_level,
         "✓" if p < alpha_level else "✗" for p in odds_df["p-value"]
     ]
     st.dataframe(odds_df_display, use_container_width=True, hide_index=True)
+    offer_word_report("logistik")
 
     sig_rows = odds_df_display[odds_df_display["Signifikan"] == "✓"]
     sig_rows = sig_rows[sig_rows["Parameter"] != "const"]
